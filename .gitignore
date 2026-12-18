@@ -1,0 +1,50 @@
+# Terraform
+**/.terraform/
+*.tfstate
+*.tfstate.*
+.terraform.lock.hcl
+crash.log
+crash.*.log
+*.tfvars
+!*.tfvars.example
+override.tf
+override.tf.json
+*_override.tf
+*_override.tf.json
+
+# Secrets, keys, and local environment files
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.crt
+*.p12
+*.kubeconfig
+kubeconfig
+kubeconfig.*
+
+# Python & virtual environments
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+
+# Build artifacts & evidence temp files
+dist/
+build/
+out/
+*.tar.gz
+*.tgz
+*.zip
+*.sbom.json
+*.sig
+*.bundle
+
+# OS / Editor
+.DS_Store
+*.swp
+*.swo
+*~
