@@ -6,7 +6,7 @@ description: >-
   PodCertificateRequest mTLS.
 subagent: true
 mainAgent: false
-tools: [read_file, write_file, edit_file, run_command, call_mcp_tool]
+tools: [read_file, write_file, edit_file, run_command, manage_task]
 ---
 
 # Runtime Security Engineer

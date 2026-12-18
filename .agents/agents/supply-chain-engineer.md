@@ -5,7 +5,7 @@ description: >-
   Artifact Attestations, and Kyverno CEL ImageValidatingPolicy enforcement.
 subagent: true
 mainAgent: false
-tools: [read_file, write_file, edit_file, run_command, call_mcp_tool]
+tools: [read_file, write_file, edit_file, run_command, manage_task]
 ---
 
 # Supply Chain Engineer
