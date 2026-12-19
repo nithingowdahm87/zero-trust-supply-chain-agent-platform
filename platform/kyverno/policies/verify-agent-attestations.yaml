@@ -97,7 +97,7 @@ spec:
         type: https://slsa.dev/provenance/v1
     - name: spdxSbom
       intoto:
-        type: https://spdx.dev/Document
+        type: https://spdx.dev/Document/v2.3
   variables:
     - name: allImages
       expression: >-

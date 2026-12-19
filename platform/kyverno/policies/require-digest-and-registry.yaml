@@ -55,7 +55,10 @@ spec:
           "ghcr.io/spiffe/spire-server@",
           "ghcr.io/spiffe/spire-agent@",
           "ghcr.io/spiffe/spire-controller-manager@",
-          "ghcr.io/spiffe/spiffe-csi-driver@"
+          "ghcr.io/spiffe/spiffe-csi-driver@",
+          "registry.k8s.io/sig-storage/csi-node-driver-registrar@",
+          "docker.io/falcosecurity/falco@",
+          "docker.io/falcosecurity/falcosidekick@"
         ]
     - name: podSpec
       expression: >-

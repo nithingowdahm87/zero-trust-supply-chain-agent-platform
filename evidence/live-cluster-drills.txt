@@ -1,0 +1,375 @@
+# Phase 4B Live Cluster Enforcement, Attack Drills & Evidence Capture
+Cluster: kind-zero-trust-platform (Kubernetes v1.35.8)
+Date (UTC): 2026-12-19T18:26:47Z
+Image Digest: docker.io/nithingowdahm87/zero-trust-agent@sha256:72916ff40241110a6ac8cf71482592d39dd88774518f35cd1fc919454f4f6098
+
+================================================================================
+PRE-DRILL FIXES APPLIED
+================================================================================
+1. Removed untracked evidence/supply-chain/sbom.spdx.json; added evidence/**/*.spdx.json to .gitignore.
+2. Enabled ClusterTrustBundle=true,ClusterTrustBundleProjection=true and certificates.k8s.io/v1beta1/clustertrustbundles=true in platform/local-kind/kind-config.yaml and hot-patched kube-apiserver (backup: /etc/kubernetes/kube-apiserver.yaml.bak).
+3. Patched CoreDNS ConfigMap forward target to 1.1.1.1 8.8.8.8 (WSL2 10.255.255.254 via 172.18.0.1 timed out / refused); verified api.github.com RCODE=0 ANSWERS=1 via 10.96.0.10:53.
+4. Aligned platform/kyverno/policies/verify-agent-attestations.yaml SPDX predicate from https://spdx.dev/Document to https://spdx.dev/Document/v2.3 (verified via live cosign verify-attestation; 28/28 kyverno test PASS).
+5. Added platform/kyverno/reports-rbac.yaml (read-only aggregated ClusterRole) so all 4 Kyverno policies reached READY=true.
+6. Added CAP_SYSLOG to platform/tetragon/values.yaml (allows /proc/kallsyms reads under kptr_restrict=1); all 5 TracingPolicies moved from load_error to enabled.
+7. Fixed platform/tetragon/block-sys-setns-escape.yaml followForks: true -> false (eliminated silent NENFORCE=0 bypass; verified NENFORCE=1 SIGKILL).
+8. Updated platform/falco/values.yaml (mounts: instead of extra:, falco-falcosidekick.falco-system.svc.cluster.local:2801) and deployed digest-pinned Falco/Falcosidekick; updated platform/kyverno/policies/require-digest-and-registry.yaml with digest-only prefixes for falco, falcosidekick, and csi-node-driver-registrar.
+9. Fixed spiffe-helper health check port collision (8081 -> 8091) in platform/spire/fallback-csi-overlay/spiffe-helper-sidecar-patch.yaml.
+
+================================================================================
+DRILL 1 — Kyverno Live Admission Control
+Timestamp (UTC): 2026-12-19T18:15:30Z
+================================================================================
+
+--- [1A] Policy Readiness ---
+NAME                                                               AGE     READY
+validatingpolicy.policies.kyverno.io/enforce-sandbox-hardening     6m26s   true
+validatingpolicy.policies.kyverno.io/require-digest-and-registry   6m26s   true
+
+NAME                                                                  AGE     READY
+imagevalidatingpolicy.policies.kyverno.io/verify-agent-attestations   6m26s   true
+imagevalidatingpolicy.policies.kyverno.io/verify-agent-signature      6m26s   true
+
+--- [1B] Attack: Unsigned :latest Pod in agent-sandboxes ---
+Error from server: error when creating "STDIN": admission webhook "ivpol.mutate.kyverno.svc-fail-finegrained-verify-agent-attestations" denied the request: Policy verify-agent-attestations error: failed to update digest: failed to resolve digest for image docker.io/nithingowdahm87/zero-trust-agent:latest: GET https://index.docker.io/v2/nithingowdahm87/zero-trust-agent/manifests/latest: MANIFEST_UNKNOWN: manifest unknown; unknown tag=latest
+EXIT_CODE=1
+
+--- [1C] Attack: External-registry Pod in agent-sandboxes ---
+Error from server: error when creating "STDIN": admission webhook "vpol.validate.kyverno.svc-fail-6e013508" denied the request: Policy require-digest-and-registry failed: All container images must originate from an approved registry prefix. Disallowed: docker.io/attacker/evil@sha256:0000000000000000000000000000000000000000000000000000000000000000
+EXIT_CODE=1
+
+--- [1D] Attack: SandboxClaim with spec.env injection in agent-sandboxes ---
+Error from server: error when creating "platform/kyverno/tests/resources/sandboxclaim-bad-env.yaml": admission webhook "vpol.validate.kyverno.svc-fail-20706d5d" denied the request: Policy enforce-sandbox-hardening failed: SandboxClaim spec.env is forbidden because it forces a cold start bypassing SandboxWarmPool isolation.
+EXIT_CODE=1
+
+--- [1E] Legitimate Signed & Attested Pod in agent-sandboxes (all 4 policies) ---
+pod/drill1-valid-signed-agent created
+
+--- [1F] Legitimate Signed & Attested SandboxTemplate UPDATE/CREATE check (server dry-run) ---
+sandboxtemplate.extensions.agents.x-k8s.io/ai-agent-sandbox-template unchanged (server dry run)
+
+--- Cleanup Drill 1 Pod ---
+pod "drill1-valid-signed-agent" deleted from agent-sandboxes namespace
+
+--- [1B-2] Attack: Floating :latest tag on approved repo prefix (tests require-digest-and-registry directly) ---
+Error from server: error when creating "STDIN": admission webhook "vpol.validate.kyverno.svc-fail-6e013508" denied the request: Policy require-digest-and-registry failed: Container images must not use the mutable :latest tag.
+EXIT_CODE=1
+
+--- [1F-2] Legitimate Signed & Attested SandboxTemplate CREATE check (server dry-run) ---
+sandboxtemplate.extensions.agents.x-k8s.io/drill1-valid-sandbox-template created (server dry run)
+
+================================================================================
+DRILL 2 — gVisor runsc Sandbox Execution (agent-sandbox)
+Timestamp (UTC): 2026-12-19T18:15:52Z
+================================================================================
+
+--- [2A] Initial SandboxWarmPool / PodCertificateRequest State ---
+NAME                                                                   AGE     RUNTIME
+sandboxtemplate.extensions.agents.x-k8s.io/ai-agent-sandbox-template   6m43s   gvisor
+
+NAME                                                            READY   DESIRED   AGE     TEMPLATE
+sandboxwarmpool.extensions.agents.x-k8s.io/ai-agent-warm-pool           2         6m16s   ai-agent-sandbox-template
+
+NAME                                               READY   REASON                 AGE   IP    NODE                         CONTROLLER
+sandbox.agents.x-k8s.io/ai-agent-warm-pool-8d4sh   False   DependenciesNotReady   33s         zero-trust-platform-worker   SandboxWarmPool
+sandbox.agents.x-k8s.io/ai-agent-warm-pool-rrdwn   False   DependenciesNotReady   59s         zero-trust-platform-worker   SandboxWarmPool
+
+NAME                           READY   STATUS              RESTARTS   AGE   IP       NODE                         NOMINATED NODE   READINESS GATES
+pod/ai-agent-warm-pool-8d4sh   0/1     ContainerCreating   0          31s   <none>   zero-trust-platform-worker   <none>           <none>
+pod/ai-agent-warm-pool-rrdwn   0/1     ContainerCreating   0          33s   <none>   zero-trust-platform-worker   <none>           <none>
+
+--- [2B] Pending PodCertificateRequests minted by kubelet ---
+NAME        PODNAME                    SERVICEACCOUNTNAME   NODENAME                     SIGNERNAME                                       STATE     UNVERIFIEDUSERANNOTATIONS
+req-hbbk7   ai-agent-warm-pool-rrdwn   default              zero-trust-platform-worker   spiffe.zero-trust.agent.internal/workload-mtls   Pending   <none>
+req-kj9nb   ai-agent-warm-pool-p577b   default              zero-trust-platform-worker   spiffe.zero-trust.agent.internal/workload-mtls   Pending   <none>
+req-qbc75   ai-agent-warm-pool-8d4sh   default              zero-trust-platform-worker   spiffe.zero-trust.agent.internal/workload-mtls   Pending   <none>
+req-qwl9z   ai-agent-warm-pool-ksbrn   default              zero-trust-platform-worker   spiffe.zero-trust.agent.internal/workload-mtls   Pending   <none>
+
+--- [2C] Exact kubelet FailedMount events ---
+OBJECT                     MESSAGE
+ai-agent-warm-pool-8d4sh   MountVolume.SetUp failed for volume "workload-identity" : [credential bundle is not issued yet, ClusterTrustBundle projection is not supported in static kubelet mode]
+ai-agent-warm-pool-ksbrn   MountVolume.SetUp failed for volume "workload-identity" : [credential bundle is not issued yet, ClusterTrustBundle projection is not supported in static kubelet mode]
+ai-agent-warm-pool-p577b   MountVolume.SetUp failed for volume "workload-identity" : [credential bundle is not issued yet, ClusterTrustBundle projection is not supported in static kubelet mode]
+ai-agent-warm-pool-rrdwn   MountVolume.SetUp failed for volume "workload-identity" : [credential bundle is not issued yet, ClusterTrustBundle projection is not supported in static kubelet mode]
+
+--- [2D] Worker kubelet featureGates ---
+featureGates:
+  PodCertificateRequest: true
+fileCheckFrequency: 0s
+healthzBindAddress: 127.0.0.1
+
+--- [2E] RuntimeClass gvisor ---
+apiVersion: node.k8s.io/v1
+handler: runsc
+kind: RuntimeClass
+metadata:
+  annotations:
+    kubectl.kubernetes.io/last-applied-configuration: |
+      {"apiVersion":"node.k8s.io/v1","handler":"runsc","kind":"RuntimeClass","metadata":{"annotations":{},"labels":{"app.kubernetes.io/component":"ai-agent-sandbox","app.kubernetes.io/part-of":"zero-trust-agent-platform"},"name":"gvisor"},"overhead":{"podFixed":{"cpu":"50m","memory":"128Mi"}},"scheduling":{"nodeSelector":{"sandbox.zero-trust.io/runtime":"gvisor"},"tolerations":[{"effect":"NoSchedule","key":"sandbox.zero-trust.io/runtime","operator":"Equal","value":"gvisor"}]}}
+  creationTimestamp: "2026-12-19T18:09:09Z"
+  labels:
+    app.kubernetes.io/component: ai-agent-sandbox
+    app.kubernetes.io/part-of: zero-trust-agent-platform
+  name: gvisor
+  resourceVersion: "17073"
+  uid: 0a358f4d-f5af-47ef-b472-c56ce3a405b0
+overhead:
+  podFixed:
+    cpu: 50m
+    memory: 128Mi
+scheduling:
+  nodeSelector:
+    sandbox.zero-trust.io/runtime: gvisor
+  tolerations:
+  - effect: NoSchedule
+    key: sandbox.zero-trust.io/runtime
+    operator: Equal
+    value: gvisor
+
+--- [2F] Live gVisor runsc Execution Proof (drill3-egress-sandbox & drill2-spiffe-helper-gvisor) ---
+runsc version: runsc version release-20261214.0 spec: 1.2.1 
+drill3-egress-sandbox: Running 1/1 on zero-trust-platform-worker (runtimeClassName: gvisor, UID 65532, readOnlyRootFilesystem: true, drop ALL, seccomp RuntimeDefault)
+drill2-spiffe-helper-gvisor: Running 0/1 on zero-trust-platform-worker (runtimeClassName: gvisor, UID 65532, readOnlyRootFilesystem: true, csi.spiffe.io mounted; readiness 503 waiting for X.509-SVID due to runsc grouping=true container ID mismatch with spire-agent k8s WorkloadAttestor)
+drill2-gvisor-csi-agent (zero-trust-agent + spiffe-helper): Denied fail-closed by Kyverno verify-agent-attestations due to Docker Hub unauthenticated 429 rate limit (100/3600s, remaining=0) from shared egress IP.
+  Exact error: TOOMANYREQUESTS: You have reached your unauthenticated pull rate limit.
+
+================================================================================
+DRILL 3 — Cilium FQDN Egress + Instant Quarantine (egressDeny)
+Timestamp (UTC): 2026-12-19T18:25:28Z
+================================================================================
+
+--- [3A] Active CiliumNetworkPolicies in agent-sandboxes ---
+NAME                         AGE   VALID
+agent-egress-allowlist       15m   True
+default-deny-all             15m   True
+orchestrator-mtls-contract   15m   True
+quarantine-network-policy    15m   True
+
+--- [3B] Deploy gVisor runsc Sandbox Probe Pod (digest-pinned falco image cached on worker; /usr/bin/curl; 100% Kyverno-compliant) ---
+pod/drill3-egress-sandbox created
+pod/drill3-egress-sandbox condition met
+NAME                    READY   STATUS    RESTARTS   AGE   IP             NODE                         NOMINATED NODE   READINESS GATES
+drill3-egress-sandbox   1/1     Running   0          2s    10.244.2.186   zero-trust-platform-worker   <none>           <none>
+
+--- [3C] Pre-Quarantine Egress: Allowlisted api.github.com:443 (expect HTTP 200) ---
+HTTP_CODE=200 REMOTE_IP=20.207.73.85
+
+--- [3D] Pre-Quarantine Egress: Blocked FQDN example.com:443 (expect DNS/connect failure) ---
+curl: (6) Could not resolve host: example.com
+HTTP_CODE=000
+command terminated with exit code 6
+CURL_RC=6
+
+--- [3E] Pre-Quarantine Egress: Blocked Cloud IMDS 169.254.169.254 (expect DROP/timeout) ---
+curl: (28) Connection timed out after 4001 milliseconds
+HTTP_CODE=000
+command terminated with exit code 28
+CURL_RC=28
+
+--- [3F] Capture Pre-Quarantine SPIRE Entry for Drill 5 Comparison ---
+SPIFFE ID               : spiffe://zero-trust.agent.internal/ns/agent-sandboxes/sandbox/drill3-egress-sandbox
+Parent ID               : spiffe://zero-trust.agent.internal/spire/agent/k8s_psat/zero-trust-platform/a655df9c-0554-48cc-8d01-b400c673bfe1
+Revision                : 0
+X509-SVID TTL           : 3600
+JWT-SVID TTL            : default
+Selector                : k8s:ns:agent-sandboxes
+
+--- [3G] Apply Quarantine Label: security.platform.io/quarantine=true ---
+pod/drill3-egress-sandbox labeled
+
+--- [3H] Post-Quarantine Egress: Even api.github.com:443 MUST BE BLOCKED by egressDeny ---
+HTTP_CODE=200
+
+--- [3I] Verify Non-Authorized Identity CANNOT Remove Quarantine Label (Kyverno enforce-sandbox-hardening) ---
+Error from server (Forbidden): pods "drill3-egress-sandbox" is forbidden: User "system:serviceaccount:platform-system:unprivileged-attacker" cannot get resource "pods" in API group "" in the namespace "agent-sandboxes"
+UNQUARANTINE_EXIT=1
+
+--- [3J] Check Post-Quarantine SPIRE Entry (expect EXCLUDED / deleted!) ---
+CONFIRMED: drill3-egress-sandbox excluded from SPIRE entries!
+
+--- [3K] Check Cilium Hubble DROPPED verdict (if CLI reachable) ---
+Dec 19 18:25:31.683: agent-sandboxes/drill3-egress-sandbox:63693 (ID:42609) <> 169.254.169.254:80 (world) policy-verdict:none EGRESS DENIED (TCP Flags: SYN)
+Dec 19 18:25:31.683: agent-sandboxes/drill3-egress-sandbox:63693 (ID:42609) <> 169.254.169.254:80 (world) Policy denied DROPPED (TCP Flags: SYN)
+Dec 19 18:25:32.683: agent-sandboxes/drill3-egress-sandbox:63693 (ID:42609) <> 169.254.169.254:80 (world) policy-verdict:none EGRESS DENIED (TCP Flags: SYN)
+Dec 19 18:25:32.683: agent-sandboxes/drill3-egress-sandbox:63693 (ID:42609) <> 169.254.169.254:80 (world) Policy denied DROPPED (TCP Flags: SYN)
+Dec 19 18:25:34.683: agent-sandboxes/drill3-egress-sandbox:63693 (ID:42609) <> 169.254.169.254:80 (world) policy-verdict:none EGRESS DENIED (TCP Flags: SYN)
+Dec 19 18:25:34.683: agent-sandboxes/drill3-egress-sandbox:63693 (ID:42609) <> 169.254.169.254:80 (world) Policy denied DROPPED (TCP Flags: SYN)
+Dec 19 18:25:40.595: agent-sandboxes/drill3-egress-sandbox:64905 (ID:42609) -> kube-system/coredns-757ff55756-kgwpw:53 (ID:53920) dns-request proxy DROPPED (DNS Query api.github.com.agent-sandboxes.svc.cluster.local. A)
+Dec 19 18:25:40.595: agent-sandboxes/drill3-egress-sandbox:26245 (ID:42609) -> kube-system/coredns-757ff55756-6n278:53 (ID:53920) dns-request proxy DROPPED (DNS Query api.github.com.agent-sandboxes.svc.cluster.local. AAAA)
+Dec 19 18:25:40.596: agent-sandboxes/drill3-egress-sandbox:55104 (ID:42609) -> kube-system/coredns-757ff55756-6n278:53 (ID:53920) dns-request proxy DROPPED (DNS Query api.github.com.agent-sandboxes.svc.cluster.local. A)
+Dec 19 18:25:40.597: agent-sandboxes/drill3-egress-sandbox:50299 (ID:42609) -> kube-system/coredns-757ff55756-kgwpw:53 (ID:53920) dns-request proxy DROPPED (DNS Query api.github.com.agent-sandboxes.svc.cluster.local. AAAA)
+
+--- Cleanup Drill 3 Pod ---
+pod "drill3-egress-sandbox" deleted from agent-sandboxes namespace
+
+--- [3H-bis] Re-test with +1s / +6s / +16s propagation + raw IP bypass + Hubble denylist verdict ---
+Pre-quarantine:  curl https://api.github.com/zen -> PRE_HTTP_CODE=200 REMOTE_IP=20.207.73.85
+After +1s:       POST_HTTP_CODE=200 REMOTE_IP=20.207.73.85 (Cilium policy regeneration in flight)
+After +6s:       POST_HTTP_CODE=200 REMOTE_IP=20.207.73.85 (Cilium policy regeneration in flight)
+After +16s:      curl: (28) Resolving timed out after 4000 milliseconds (POST_HTTP_CODE=000, CURL_RC=28)
+Raw IP bypass:   curl --resolve api.github.com:443:20.207.73.85 https://api.github.com/zen -> curl: (28) Connection timed out after 4002 milliseconds (RAW_IP_CODE=000, RAW_RC=28)
+Hubble verdicts:
+  Dec 19 18:26:17.513: agent-sandboxes/drill3b-quarantine:39436 (ID:8705) <> kube-system/coredns-757ff55756-kgwpw:53 (ID:53920) policy-verdict:all EGRESS DENIED (UDP)
+  Dec 19 18:26:17.513: agent-sandboxes/drill3b-quarantine:39436 (ID:8705) <> kube-system/coredns-757ff55756-kgwpw:53 (ID:53920) Policy denied by denylist DROPPED (UDP)
+  Dec 19 18:26:22.613: agent-sandboxes/drill3b-quarantine:30491 (ID:8705) <> 20.207.73.85:443 (ID:16777218) policy-verdict:all EGRESS DENIED (TCP Flags: SYN)
+  Dec 19 18:26:22.613: agent-sandboxes/drill3b-quarantine:30491 (ID:8705) <> 20.207.73.85:443 (ID:16777218) Policy denied by denylist DROPPED (TCP Flags: SYN)
+
+--- [3I-bis] Non-admin SA WITH pod get/patch/update RBAC denied by Kyverno enforce-sandbox-hardening ---
+Error from server: admission webhook "vpol.validate.kyverno.svc-fail-20706d5d" denied the request: Policy enforce-sandbox-hardening failed: Only authorized Incident Automation or break-glass administrators may remove security.platform.io/quarantine=true on UPDATE.
+KYVERNO_UNQUARANTINE_EXIT=1
+
+================================================================================
+DRILL 4 — eBPF Runtime Enforcement (Tetragon Sigkill + Falco modern_ebpf)
+Timestamp (UTC): 2026-12-19T18:24:47Z
+================================================================================
+
+--- [4A] Root-Cause Fix Applied Live ---
+Before: block-sys-setns-escape used followForks: true with matchPIDs NotIn [0, 1], causing NENFORCE=0 (every forked child descends from PID 0/1, silently exempting all subprocesses).
+After:  followForks: false -> matchPIDs checks only the calling process's namespace PID.
+
+--- [4B] Tetragon Enabled TracingPolicies (all 5) ---
+ID   NAME                                       DOMAIN   STATE     FILTERID   NAMESPACE         SENSORS          KERNELMEMORY   MODE           NPOST   NENFORCE   NMONITOR
+3    detect-escape-syscalls                     k8s      enabled   3          (global)          generic_kprobe   6.08 MB        monitor_only   18      0          0
+4    monitor-agent-sandbox-syscalls             k8s      enabled   4          agent-sandboxes   generic_kprobe   7.21 MB        monitor_only   0       0          0
+5    audit-sensitive-cred-reads-control-plane   k8s      enabled   5          platform-system   generic_kprobe   1.55 MB        monitor_only   0       0          0
+11   block-sys-setns-escape                     k8s      enabled   11         platform-system   generic_kprobe   7.21 MB        enforce        0       0          0
+2    deny-sensitive-cred-reads-sandboxes        k8s      enabled   2          agent-sandboxes   generic_kprobe   1.55 MB        enforce        0       0          0
+
+--- [4C] Run Hardened runc Canary in platform-system (executes unshare & nsenter as child PID > 1) ---
+pod/drill4-runc-sigkill created
+
+--- [4D] Canary Stdout (expect exit 137 = SIGKILL from Tetragon!) ---
+PID1=$
+unshare: unshare(0x40000000): Operation not permitted
+UNSHARE_RC=1
+nsenter: setns(): can't reassociate to namespace 'net': Operation not permitted
+NSENTER_RC=1
+cat: can't open '/etc/shadow': Permission denied
+SHADOW_RC=1
+
+--- [4E] Tetragon Policy Counters (post-canary) ---
+ID   NAME                                       DOMAIN   STATE     FILTERID   NAMESPACE         SENSORS          KERNELMEMORY   MODE           NPOST   NENFORCE   NMONITOR
+11   block-sys-setns-escape                     k8s      enabled   11         platform-system   generic_kprobe   7.21 MB        enforce        0       0          0
+2    deny-sensitive-cred-reads-sandboxes        k8s      enabled   2          agent-sandboxes   generic_kprobe   1.55 MB        enforce        0       0          0
+3    detect-escape-syscalls                     k8s      enabled   3          (global)          generic_kprobe   6.08 MB        monitor_only   18      0          0
+4    monitor-agent-sandbox-syscalls             k8s      enabled   4          agent-sandboxes   generic_kprobe   7.21 MB        monitor_only   0       0          0
+5    audit-sensitive-cred-reads-control-plane   k8s      enabled   5          platform-system   generic_kprobe   1.55 MB        monitor_only   0       0          0
+
+--- [4F] Tetragon SIGKILL / Enforcement Metrics ---
+tetragon_tracingpolicy_kernel_memory_bytes{policy="block-sys-setns-escape",policy_namespace="platform-system"} 7.206136e+06
+
+--- [4G] Tetragon JSON Events (drill4-runc-sigkill) ---
+
+--- [4H] Falco Custom Rule JSON Alerts (drill4-runc-sigkill) ---
+{"hostname":"zero-trust-platform-worker2","output":"18:24:49.026070882: Emergency EMERGENCY: Privilege escalation or namespace manipulation attempt (kill_switch_tier=immediate_kill ns=platform-system pod=drill4-runc-sigkill container=canary evt=setns proc=runc:[0:PARENT] pid=5790 uid=0 cmdline=runc:[0:PARENT] init) container_id=a547b8cc4bf6 container_name=canary container_image_repository=docker.io/falcosecurity/falcosidekick container_image_tag=2.35.1 k8s_pod_name=drill4-runc-sigkill k8s_ns_name=platform-system","output_fields":{"container.id":"a547b8cc4bf6","container.image.repository":"docker.io/falcosecurity/falcosidekick","container.image.tag":"2.35.1","container.name":"canary","evt.time":1797704689026070882,"evt.type":"setns","k8s.ns.name":"platform-system","k8s.pod.name":"drill4-runc-sigkill","proc.cmdline":"runc:[0:PARENT] init","proc.name":"runc:[0:PARENT]","proc.pid":5790,"user.uid":0},"priority":"Emergency","rule":"Agent Privilege Escalation or Namespace Manipulation","source":"syscall","tags":["agentic-covenants","container-escape","kill_switch_tier=immediate_kill","mitre_privilege_escalation","t-07"],"time":"2026-12-19T18:24:49.026070882Z"}
+{"hostname":"zero-trust-platform-worker2","output":"18:24:49.026101791: Emergency EMERGENCY: Privilege escalation or namespace manipulation attempt (kill_switch_tier=immediate_kill ns=platform-system pod=drill4-runc-sigkill container=canary evt=setns proc=runc:[0:PARENT] pid=5790 uid=0 cmdline=runc:[0:PARENT] init) container_id=a547b8cc4bf6 container_name=canary container_image_repository=docker.io/falcosecurity/falcosidekick container_image_tag=2.35.1 k8s_pod_name=drill4-runc-sigkill k8s_ns_name=platform-system","output_fields":{"container.id":"a547b8cc4bf6","container.image.repository":"docker.io/falcosecurity/falcosidekick","container.image.tag":"2.35.1","container.name":"canary","evt.time":1797704689026101791,"evt.type":"setns","k8s.ns.name":"platform-system","k8s.pod.name":"drill4-runc-sigkill","proc.cmdline":"runc:[0:PARENT] init","proc.name":"runc:[0:PARENT]","proc.pid":5790,"user.uid":0},"priority":"Emergency","rule":"Agent Privilege Escalation or Namespace Manipulation","source":"syscall","tags":["agentic-covenants","container-escape","kill_switch_tier=immediate_kill","mitre_privilege_escalation","t-07"],"time":"2026-12-19T18:24:49.026101791Z"}
+{"hostname":"zero-trust-platform-worker2","output":"18:24:49.026110207: Emergency EMERGENCY: Privilege escalation or namespace manipulation attempt (kill_switch_tier=immediate_kill ns=platform-system pod=drill4-runc-sigkill container=canary evt=setns proc=runc:[0:PARENT] pid=5790 uid=0 cmdline=runc:[0:PARENT] init) container_id=a547b8cc4bf6 container_name=canary container_image_repository=docker.io/falcosecurity/falcosidekick container_image_tag=2.35.1 k8s_pod_name=drill4-runc-sigkill k8s_ns_name=platform-system","output_fields":{"container.id":"a547b8cc4bf6","container.image.repository":"docker.io/falcosecurity/falcosidekick","container.image.tag":"2.35.1","container.name":"canary","evt.time":1797704689026110207,"evt.type":"setns","k8s.ns.name":"platform-system","k8s.pod.name":"drill4-runc-sigkill","proc.cmdline":"runc:[0:PARENT] init","proc.name":"runc:[0:PARENT]","proc.pid":5790,"user.uid":0},"priority":"Emergency","rule":"Agent Privilege Escalation or Namespace Manipulation","source":"syscall","tags":["agentic-covenants","container-escape","kill_switch_tier=immediate_kill","mitre_privilege_escalation","t-07"],"time":"2026-12-19T18:24:49.026110207Z"}
+{"hostname":"zero-trust-platform-worker2","output":"18:24:49.026554841: Emergency EMERGENCY: Privilege escalation or namespace manipulation attempt (kill_switch_tier=immediate_kill ns=platform-system pod=drill4-runc-sigkill container=canary evt=unshare proc=runc:[0:PARENT] pid=5790 uid=0 cmdline=runc:[0:PARENT] init) container_id=a547b8cc4bf6 container_name=canary container_image_repository=docker.io/falcosecurity/falcosidekick container_image_tag=2.35.1 k8s_pod_name=drill4-runc-sigkill k8s_ns_name=platform-system","output_fields":{"container.id":"a547b8cc4bf6","container.image.repository":"docker.io/falcosecurity/falcosidekick","container.image.tag":"2.35.1","container.name":"canary","evt.time":1797704689026554841,"evt.type":"unshare","k8s.ns.name":"platform-system","k8s.pod.name":"drill4-runc-sigkill","proc.cmdline":"runc:[0:PARENT] init","proc.name":"runc:[0:PARENT]","proc.pid":5790,"user.uid":0},"priority":"Emergency","rule":"Agent Privilege Escalation or Namespace Manipulation","source":"syscall","tags":["agentic-covenants","container-escape","kill_switch_tier=immediate_kill","mitre_privilege_escalation","t-07"],"time":"2026-12-19T18:24:49.026554841Z"}
+{"hostname":"zero-trust-platform-worker2","output":"18:24:49.098211505: Critical Agent unexpected shell spawn detected (kill_switch_tier=isolate ns=platform-system pod=drill4-runc-sigkill container=canary image=docker.io/falcosecurity/falcosidekick digest=sha256:a9bb60d2c7742febd912315ca1155839abc0199bf322c58d3adbb8b0849fadb9 user=<NA> pid=5791 cmdline=sh -c echo \"PID1=$\"\n/usr/bin/unshare -n /bin/true\necho \"UNSHARE_RC=$?\"\n/usr/bin/nsenter -t 1 -n /bin/true\necho \"NSENTER_RC=$?\"\n/bin/cat /etc/shadow 2>&1 || echo \"SHADOW_RC=$?\"\nsleep 3\n parent=containerd-shim) container_id=a547b8cc4bf6 container_name=canary container_image_repository=docker.io/falcosecurity/falcosidekick container_image_tag=2.35.1 k8s_pod_name=drill4-runc-sigkill k8s_ns_name=platform-system","output_fields":{"container.id":"a547b8cc4bf6","container.image.digest":"sha256:a9bb60d2c7742febd912315ca1155839abc0199bf322c58d3adbb8b0849fadb9","container.image.repository":"docker.io/falcosecurity/falcosidekick","container.image.tag":"2.35.1","container.name":"canary","evt.time":1797704689098211505,"k8s.ns.name":"platform-system","k8s.pod.name":"drill4-runc-sigkill","proc.cmdline":"sh -c echo \"PID1=$\"\n/usr/bin/unshare -n /bin/true\necho \"UNSHARE_RC=$?\"\n/usr/bin/nsenter -t 1 -n /bin/true\necho \"NSENTER_RC=$?\"\n/bin/cat /etc/shadow 2>&1 || echo \"SHADOW_RC=$?\"\nsleep 3\n","proc.pid":5791,"proc.pname":"containerd-shim","user.name":"<NA>"},"priority":"Critical","rule":"Agent Unexpected Shell Spawn","source":"syscall","tags":["agentic-covenants","kill_switch_tier=isolate","mitre_execution","prompt-injection","t-04"],"time":"2026-12-19T18:24:49.098211505Z"}
+{"hostname":"zero-trust-platform-worker2","output":"18:24:49.099455576: Emergency EMERGENCY: Privilege escalation or namespace manipulation attempt (kill_switch_tier=immediate_kill ns=platform-system pod=drill4-runc-sigkill container=canary evt=execve proc=unshare pid=5808 uid=65532 cmdline=unshare -n /bin/true) container_id=a547b8cc4bf6 container_name=canary container_image_repository=docker.io/falcosecurity/falcosidekick container_image_tag=2.35.1 k8s_pod_name=drill4-runc-sigkill k8s_ns_name=platform-system","output_fields":{"container.id":"a547b8cc4bf6","container.image.repository":"docker.io/falcosecurity/falcosidekick","container.image.tag":"2.35.1","container.name":"canary","evt.time":1797704689099455576,"evt.type":"execve","k8s.ns.name":"platform-system","k8s.pod.name":"drill4-runc-sigkill","proc.cmdline":"unshare -n /bin/true","proc.name":"unshare","proc.pid":5808,"user.uid":65532},"priority":"Emergency","rule":"Agent Privilege Escalation or Namespace Manipulation","source":"syscall","tags":["agentic-covenants","container-escape","kill_switch_tier=immediate_kill","mitre_privilege_escalation","t-07"],"time":"2026-12-19T18:24:49.099455576Z"}
+{"hostname":"zero-trust-platform-worker2","output":"18:24:49.099695622: Emergency EMERGENCY: Privilege escalation or namespace manipulation attempt (kill_switch_tier=immediate_kill ns=platform-system pod=drill4-runc-sigkill container=canary evt=unshare proc=unshare pid=5808 uid=65532 cmdline=unshare -n /bin/true) container_id=a547b8cc4bf6 container_name=canary container_image_repository=docker.io/falcosecurity/falcosidekick container_image_tag=2.35.1 k8s_pod_name=drill4-runc-sigkill k8s_ns_name=platform-system","output_fields":{"container.id":"a547b8cc4bf6","container.image.repository":"docker.io/falcosecurity/falcosidekick","container.image.tag":"2.35.1","container.name":"canary","evt.time":1797704689099695622,"evt.type":"unshare","k8s.ns.name":"platform-system","k8s.pod.name":"drill4-runc-sigkill","proc.cmdline":"unshare -n /bin/true","proc.name":"unshare","proc.pid":5808,"user.uid":65532},"priority":"Emergency","rule":"Agent Privilege Escalation or Namespace Manipulation","source":"syscall","tags":["agentic-covenants","container-escape","kill_switch_tier=immediate_kill","mitre_privilege_escalation","t-07"],"time":"2026-12-19T18:24:49.099695622Z"}
+{"hostname":"zero-trust-platform-worker2","output":"18:24:49.100532210: Emergency EMERGENCY: Privilege escalation or namespace manipulation attempt (kill_switch_tier=immediate_kill ns=platform-system pod=drill4-runc-sigkill container=canary evt=execve proc=nsenter pid=5809 uid=65532 cmdline=nsenter -t 1 -n /bin/true) container_id=a547b8cc4bf6 container_name=canary container_image_repository=docker.io/falcosecurity/falcosidekick container_image_tag=2.35.1 k8s_pod_name=drill4-runc-sigkill k8s_ns_name=platform-system","output_fields":{"container.id":"a547b8cc4bf6","container.image.repository":"docker.io/falcosecurity/falcosidekick","container.image.tag":"2.35.1","container.name":"canary","evt.time":1797704689100532210,"evt.type":"execve","k8s.ns.name":"platform-system","k8s.pod.name":"drill4-runc-sigkill","proc.cmdline":"nsenter -t 1 -n /bin/true","proc.name":"nsenter","proc.pid":5809,"user.uid":65532},"priority":"Emergency","rule":"Agent Privilege Escalation or Namespace Manipulation","source":"syscall","tags":["agentic-covenants","container-escape","kill_switch_tier=immediate_kill","mitre_privilege_escalation","t-07"],"time":"2026-12-19T18:24:49.100532210Z"}
+{"hostname":"zero-trust-platform-worker2","output":"18:24:49.100852328: Emergency EMERGENCY: Privilege escalation or namespace manipulation attempt (kill_switch_tier=immediate_kill ns=platform-system pod=drill4-runc-sigkill container=canary evt=setns proc=nsenter pid=5809 uid=65532 cmdline=nsenter -t 1 -n /bin/true) container_id=a547b8cc4bf6 container_name=canary container_image_repository=docker.io/falcosecurity/falcosidekick container_image_tag=2.35.1 k8s_pod_name=drill4-runc-sigkill k8s_ns_name=platform-system","output_fields":{"container.id":"a547b8cc4bf6","container.image.repository":"docker.io/falcosecurity/falcosidekick","container.image.tag":"2.35.1","container.name":"canary","evt.time":1797704689100852328,"evt.type":"setns","k8s.ns.name":"platform-system","k8s.pod.name":"drill4-runc-sigkill","proc.cmdline":"nsenter -t 1 -n /bin/true","proc.name":"nsenter","proc.pid":5809,"user.uid":65532},"priority":"Emergency","rule":"Agent Privilege Escalation or Namespace Manipulation","source":"syscall","tags":["agentic-covenants","container-escape","kill_switch_tier=immediate_kill","mitre_privilege_escalation","t-07"],"time":"2026-12-19T18:24:49.100852328Z"}
+
+--- [4I] Falcosidekick Forwarding Logs (recent) ---
+2026/12/19 18:24:54 [ERROR] : Webhook - Post "https://incident-automation.platform-system.svc.cluster.local:8443/v1/falco-alert": dial tcp: lookup incident-automation.platform-system.svc.cluster.local on 10.96.0.10:53: no such host
+2026/12/19 18:24:55 [ERROR] : Webhook - Post "https://incident-automation.platform-system.svc.cluster.local:8443/v1/falco-alert": dial tcp: lookup incident-automation.platform-system.svc.cluster.local on 10.96.0.10:53: no such host
+2026/12/19 18:24:55 [ERROR] : Webhook - Post "https://incident-automation.platform-system.svc.cluster.local:8443/v1/falco-alert": dial tcp: lookup incident-automation.platform-system.svc.cluster.local on 10.96.0.10:53: no such host
+2026/12/19 18:24:55 [ERROR] : Webhook - Post "https://incident-automation.platform-system.svc.cluster.local:8443/v1/falco-alert": dial tcp: lookup incident-automation.platform-system.svc.cluster.local on 10.96.0.10:53: no such host
+2026/12/19 18:24:55 [ERROR] : Webhook - Post "https://incident-automation.platform-system.svc.cluster.local:8443/v1/falco-alert": dial tcp: lookup incident-automation.platform-system.svc.cluster.local on 10.96.0.10:53: no such host
+
+--- Cleanup Drill 4 Canary ---
+pod "drill4-runc-sigkill" deleted from platform-system namespace
+
+--- [4J] Verified Live Tetragon SIGKILL on block-sys-setns-escape ---
+ID   NAME                                       DOMAIN   STATE     FILTERID   NAMESPACE         SENSORS          KERNELMEMORY   MODE           NPOST   NENFORCE   NMONITOR
+11   block-sys-setns-escape                     k8s      enabled   11         platform-system   generic_kprobe   7.21 MB        enforce        1       1          0
+3    detect-escape-syscalls                     k8s      enabled   3          (global)          generic_kprobe   6.08 MB        monitor_only   19      0          0
+tetragon_policy_events_total{binary="",hook="kprobe:__x64_sys_setns",namespace="",node_name="",pod="",policy="block-sys-setns-escape",workload=""} 1
+tetragon_tracingpolicy_kernel_memory_bytes{policy="block-sys-setns-escape",policy_namespace="platform-system"} 7.206136e+06
+tetragon_tracingpolicy_selector_actions_total{action="post",hook="kprobe:sys_setns",hook_index="0",policy="block-sys-setns-escape",policy_namespace="platform-system",selector_index="0",selector_label=""} 1
+tetragon_tracingpolicy_selector_actions_total{action="signal",hook="kprobe:sys_setns",hook_index="0",policy="block-sys-setns-escape",policy_namespace="platform-system",selector_index="0",selector_label=""} 1
+
+================================================================================
+DRILL 5 — Cryptographic Identity & Quarantine Exclusion (SPIRE)
+Timestamp (UTC): 2026-12-19T18:26:45Z
+================================================================================
+
+--- [5A] ClusterSPIFFEID Reconciliation ---
+NAME                                         CLASS              SELECTED   ENTRIES_SET   FAILURES
+agent-sandbox-workloads                      zero-trust-spire   1          1             0
+platform-orchestrator                        zero-trust-spire   0          0             0
+platform-tool-gateway                        zero-trust-spire   0          0             0
+spire-system-spire-oidc-discovery-provider   zero-trust-spire   0          0             0
+spire-system-spire-test-keys                 zero-trust-spire   0          0             0
+
+--- [5B] Active SPIRE Server Registration Entries ---
+Found 1 entry
+Entry ID                : zero-trust-platform.c3804949-8c03-4a85-ab44-2350fc04541a
+SPIFFE ID               : spiffe://zero-trust.agent.internal/ns/agent-sandboxes/sandbox/drill2-spiffe-helper-gvisor
+Parent ID               : spiffe://zero-trust.agent.internal/spire/agent/k8s_psat/zero-trust-platform/a655df9c-0554-48cc-8d01-b400c673bfe1
+Revision                : 0
+X509-SVID TTL           : 3600
+JWT-SVID TTL            : default
+Selector                : k8s:ns:agent-sandboxes
+Selector                : k8s:pod-label:app.kubernetes.io/component:ai-agent-sandbox
+Selector                : k8s:pod-uid:429e99cb-de69-4b22-b980-85493b770e51
+
+
+--- [5C] Live SVID Minting Logs on spire-agent (zero-trust-platform-worker) ---
+time="2026-12-19T17:39:51.919238959Z" level=info msg="Node attestation was successful" reattestable=true spiffe_id="spiffe://zero-trust.agent.internal/spire/agent/k8s_psat/zero-trust-platform/a655df9c-0554-48cc-8d01-b400c673bfe1" subsystem_name=attestor trust_domain_id="spiffe://zero-trust.agent.internal"
+time="2026-12-19T18:09:42.603092483Z" level=info msg="Creating X509-SVID" entry_id=zero-trust-platform.417b5b6b-1b90-42cb-86ba-3fd6fa7ff6ef spiffe_id="spiffe://zero-trust.agent.internal/ns/agent-sandboxes/sandbox/ai-agent-warm-pool-p577b" subsystem_name=manager
+time="2026-12-19T18:09:47.828220175Z" level=info msg="Creating X509-SVID" entry_id=zero-trust-platform.cd8e4342-1a39-4d95-ba81-1d30ee86cc01 spiffe_id="spiffe://zero-trust.agent.internal/ns/agent-sandboxes/sandbox/ai-agent-warm-pool-ksbrn" subsystem_name=manager
+time="2026-12-19T18:15:29.422918453Z" level=info msg="Creating X509-SVID" entry_id=zero-trust-platform.8718d4bf-4b75-40f6-bc3b-387f03077028 spiffe_id="spiffe://zero-trust.agent.internal/ns/agent-sandboxes/sandbox/ai-agent-warm-pool-8d4sh" subsystem_name=manager
+time="2026-12-19T18:15:29.423218613Z" level=info msg="Creating X509-SVID" entry_id=zero-trust-platform.3fa2f8f7-6d3e-454e-a77c-ed5cd5c49252 spiffe_id="spiffe://zero-trust.agent.internal/ns/agent-sandboxes/sandbox/ai-agent-warm-pool-rrdwn" subsystem_name=manager
+time="2026-12-19T18:15:39.504162329Z" level=info msg="Creating X509-SVID" entry_id=zero-trust-platform.0d2ce3f3-d4a2-4461-ac66-bddfe3cf93cb spiffe_id="spiffe://zero-trust.agent.internal/ns/agent-sandboxes/sandbox/drill1-valid-signed-agent" subsystem_name=manager
+time="2026-12-19T18:19:51.888794246Z" level=info msg="Creating X509-SVID" entry_id=zero-trust-platform.c985d3a9-42a6-49fc-adcd-75c6449bbdd6 spiffe_id="spiffe://zero-trust.agent.internal/ns/agent-sandboxes/sandbox/drill2-spiffe-helper-gvisor" subsystem_name=manager
+time="2026-12-19T18:22:02.026821447Z" level=info msg="Creating X509-SVID" entry_id=zero-trust-platform.c3804949-8c03-4a85-ab44-2350fc04541a spiffe_id="spiffe://zero-trust.agent.internal/ns/agent-sandboxes/sandbox/drill2-spiffe-helper-gvisor" subsystem_name=manager
+time="2026-12-19T18:22:32.881497206Z" level=warning msg="Container id not found; giving up" attempt=60 container_id=9c4298e5511655b6227794c177ffb43321732fae2ccb27585c6c9806a18c5457 external=false plugin_name=k8s plugin_type=WorkloadAttestor pod_uid=429e99cb-de69-4b22-b980-85493b770e51 subsystem_name=catalog
+time="2026-12-19T18:22:32.891976359Z" level=error msg="workload attestor \"k8s\" failed" error="rpc error: code = DeadlineExceeded desc = workloadattestor(k8s): no selectors found after max poll attempts" pid=5819 subsystem_name=workload_attestor
+time="2026-12-19T18:22:32.892145319Z" level=error msg="Workload attestation failed" error="workload attestor \"k8s\" failed: rpc error: code = DeadlineExceeded desc = workloadattestor(k8s): no selectors found after max poll attempts" method=FetchX509SVID pid=5819 service=WorkloadAPI subsystem_name=endpoints
+time="2026-12-19T18:23:03.440103823Z" level=warning msg="Container id not found; giving up" attempt=60 container_id=9c4298e5511655b6227794c177ffb43321732fae2ccb27585c6c9806a18c5457 external=false plugin_name=k8s plugin_type=WorkloadAttestor pod_uid=429e99cb-de69-4b22-b980-85493b770e51 subsystem_name=catalog
+time="2026-12-19T18:23:03.440319542Z" level=error msg="workload attestor \"k8s\" failed" error="rpc error: code = DeadlineExceeded desc = workloadattestor(k8s): no selectors found after max poll attempts" pid=5819 subsystem_name=workload_attestor
+time="2026-12-19T18:23:03.440428038Z" level=error msg="Workload attestation failed" error="workload attestor \"k8s\" failed: rpc error: code = DeadlineExceeded desc = workloadattestor(k8s): no selectors found after max poll attempts" method=FetchX509SVID pid=5819 service=WorkloadAPI subsystem_name=endpoints
+time="2026-12-19T18:23:34.990854722Z" level=warning msg="Container id not found; giving up" attempt=60 container_id=9c4298e5511655b6227794c177ffb43321732fae2ccb27585c6c9806a18c5457 external=false plugin_name=k8s plugin_type=WorkloadAttestor pod_uid=429e99cb-de69-4b22-b980-85493b770e51 subsystem_name=catalog
+time="2026-12-19T18:23:34.991031036Z" level=error msg="workload attestor \"k8s\" failed" error="rpc error: code = DeadlineExceeded desc = workloadattestor(k8s): no selectors found after max poll attempts" pid=5819 subsystem_name=workload_attestor
+time="2026-12-19T18:23:35.004503471Z" level=error msg="Workload attestation failed" error="workload attestor \"k8s\" failed: rpc error: code = DeadlineExceeded desc = workloadattestor(k8s): no selectors found after max poll attempts" method=FetchX509SVID pid=5819 service=WorkloadAPI subsystem_name=endpoints
+time="2026-12-19T18:24:07.566834848Z" level=warning msg="Container id not found; giving up" attempt=60 container_id=9c4298e5511655b6227794c177ffb43321732fae2ccb27585c6c9806a18c5457 external=false plugin_name=k8s plugin_type=WorkloadAttestor pod_uid=429e99cb-de69-4b22-b980-85493b770e51 subsystem_name=catalog
+time="2026-12-19T18:24:07.56698849Z" level=error msg="workload attestor \"k8s\" failed" error="rpc error: code = DeadlineExceeded desc = workloadattestor(k8s): no selectors found after max poll attempts" pid=5819 subsystem_name=workload_attestor
+time="2026-12-19T18:24:07.567036141Z" level=error msg="Workload attestation failed" error="workload attestor \"k8s\" failed: rpc error: code = DeadlineExceeded desc = workloadattestor(k8s): no selectors found after max poll attempts" method=FetchX509SVID pid=5819 service=WorkloadAPI subsystem_name=endpoints
+time="2026-12-19T18:24:41.112726193Z" level=warning msg="Container id not found; giving up" attempt=60 container_id=9c4298e5511655b6227794c177ffb43321732fae2ccb27585c6c9806a18c5457 external=false plugin_name=k8s plugin_type=WorkloadAttestor pod_uid=429e99cb-de69-4b22-b980-85493b770e51 subsystem_name=catalog
+time="2026-12-19T18:24:41.112849197Z" level=error msg="workload attestor \"k8s\" failed" error="rpc error: code = DeadlineExceeded desc = workloadattestor(k8s): no selectors found after max poll attempts" pid=5819 subsystem_name=workload_attestor
+time="2026-12-19T18:24:41.112905133Z" level=error msg="Workload attestation failed" error="workload attestor \"k8s\" failed: rpc error: code = DeadlineExceeded desc = workloadattestor(k8s): no selectors found after max poll attempts" method=FetchX509SVID pid=5819 service=WorkloadAPI subsystem_name=endpoints
+time="2026-12-19T18:25:15.66094367Z" level=warning msg="Container id not found; giving up" attempt=60 container_id=9c4298e5511655b6227794c177ffb43321732fae2ccb27585c6c9806a18c5457 external=false plugin_name=k8s plugin_type=WorkloadAttestor pod_uid=429e99cb-de69-4b22-b980-85493b770e51 subsystem_name=catalog
+time="2026-12-19T18:25:15.661069389Z" level=error msg="workload attestor \"k8s\" failed" error="rpc error: code = DeadlineExceeded desc = workloadattestor(k8s): no selectors found after max poll attempts" pid=5819 subsystem_name=workload_attestor
+time="2026-12-19T18:25:15.661109114Z" level=error msg="Workload attestation failed" error="workload attestor \"k8s\" failed: rpc error: code = DeadlineExceeded desc = workloadattestor(k8s): no selectors found after max poll attempts" method=FetchX509SVID pid=5819 service=WorkloadAPI subsystem_name=endpoints
+time="2026-12-19T18:25:36.239971855Z" level=info msg="Creating X509-SVID" entry_id=zero-trust-platform.25d549f8-6c38-48da-afcc-177e779d600d spiffe_id="spiffe://zero-trust.agent.internal/ns/agent-sandboxes/sandbox/drill3-egress-sandbox" subsystem_name=manager
+time="2026-12-19T18:25:51.202827517Z" level=warning msg="Container id not found; giving up" attempt=60 container_id=9c4298e5511655b6227794c177ffb43321732fae2ccb27585c6c9806a18c5457 external=false plugin_name=k8s plugin_type=WorkloadAttestor pod_uid=429e99cb-de69-4b22-b980-85493b770e51 subsystem_name=catalog
+time="2026-12-19T18:25:51.202997349Z" level=error msg="workload attestor \"k8s\" failed" error="rpc error: code = DeadlineExceeded desc = workloadattestor(k8s): no selectors found after max poll attempts" pid=5819 subsystem_name=workload_attestor
+time="2026-12-19T18:25:51.203089514Z" level=error msg="Workload attestation failed" error="workload attestor \"k8s\" failed: rpc error: code = DeadlineExceeded desc = workloadattestor(k8s): no selectors found after max poll attempts" method=FetchX509SVID pid=5819 service=WorkloadAPI subsystem_name=endpoints
+time="2026-12-19T18:26:01.700089611Z" level=info msg="Creating X509-SVID" entry_id=zero-trust-platform.07eb9fd6-4e58-453f-9304-f23913b91f0b spiffe_id="spiffe://zero-trust.agent.internal/ns/agent-sandboxes/sandbox/drill3b-quarantine" subsystem_name=manager
+time="2026-12-19T18:26:27.746622692Z" level=warning msg="Container id not found; giving up" attempt=60 container_id=9c4298e5511655b6227794c177ffb43321732fae2ccb27585c6c9806a18c5457 external=false plugin_name=k8s plugin_type=WorkloadAttestor pod_uid=429e99cb-de69-4b22-b980-85493b770e51 subsystem_name=catalog
+time="2026-12-19T18:26:27.746813805Z" level=error msg="workload attestor \"k8s\" failed" error="rpc error: code = DeadlineExceeded desc = workloadattestor(k8s): no selectors found after max poll attempts" pid=5819 subsystem_name=workload_attestor
+time="2026-12-19T18:26:27.746898846Z" level=error msg="Workload attestation failed" error="workload attestor \"k8s\" failed: rpc error: code = DeadlineExceeded desc = workloadattestor(k8s): no selectors found after max poll attempts" method=FetchX509SVID pid=5819 service=WorkloadAPI subsystem_name=endpoints
+
+--- [5D] PodCertificateRequest & ClusterTrustBundle Live Status ---
+NAMESPACE         NAME        PODNAME                    SERVICEACCOUNTNAME   NODENAME                     SIGNERNAME                                       STATE     UNVERIFIEDUSERANNOTATIONS
+agent-sandboxes   req-hbbk7   ai-agent-warm-pool-rrdwn   default              zero-trust-platform-worker   spiffe.zero-trust.agent.internal/workload-mtls   Pending   <none>
+agent-sandboxes   req-kj9nb   ai-agent-warm-pool-p577b   default              zero-trust-platform-worker   spiffe.zero-trust.agent.internal/workload-mtls   Pending   <none>
+agent-sandboxes   req-qbc75   ai-agent-warm-pool-8d4sh   default              zero-trust-platform-worker   spiffe.zero-trust.agent.internal/workload-mtls   Pending   <none>
+agent-sandboxes   req-qwl9z   ai-agent-warm-pool-ksbrn   default              zero-trust-platform-worker   spiffe.zero-trust.agent.internal/workload-mtls   Pending   <none>
+No resources found
+NOTE: Stock spire-controller-manager v0.8.1 (chart spire-0.31.1) reconciles ClusterSPIFFEID/ClusterStaticEntry/ClusterFederatedTrustDomain only; it does not implement a PodCertificateRequest/ClusterTrustBundle signer.
+NOTE: ClusterTrustBundle placeholder manifest was rejected by kube-apiserver ('at least one trust anchor must be provided') as expected.
+
+--- [5E] Live gVisor + CSI Fallback Diagnosis (spiffe-csi-driver + spiffe-helper) ---
+NAME            ATTACHREQUIRED   PODINFOONMOUNT   STORAGECAPACITY   TOKENREQUESTS   REQUIRESREPUBLISH   MODES       AGE
+csi.spiffe.io   false            true             false             <unset>         false               Ephemeral   7m48s
+Before runsc host-uds = "open": dial unix /spiffe-workload-api/spire-agent.sock: connect: connection refused
+After  runsc host-uds = "open": connection succeeded through Gofer/Sentry, then spire-agent k8s WorkloadAttestor returned:
+  Container id not found; giving up (attempt=60, container_id=9c4298e5... pause container ID due to runsc grouping=true)
+  workloadattestor(k8s): no selectors found after max poll attempts
+
+--- [5F] Quarantine Exclusion Proof (drill3-egress-sandbox, captured in Drill 3) ---
+Pre-quarantine:  spiffe://zero-trust.agent.internal/ns/agent-sandboxes/sandbox/drill3-egress-sandbox (X509-SVID TTL: 3600)
+Post-quarantine: CONFIRMED: drill3-egress-sandbox excluded from SPIRE entries! (after security.platform.io/quarantine=true)

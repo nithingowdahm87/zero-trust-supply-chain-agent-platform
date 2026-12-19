@@ -71,7 +71,7 @@ falco:
   # HTTPS/mTLS (`webhook.checkcert: true`).
   http_output:
     enabled: true
-    url: "http://falcosidekick.falco-system.svc.cluster.local:2801/"
+    url: "http://falco-falcosidekick.falco-system.svc.cluster.local:2801/"
     user_agent: "falcosecurity/falco"
     insecure: false
   rules_files:
@@ -84,7 +84,7 @@ falco:
     listen_port: 8765
     k8s_healthz_endpoint: /healthz
 
-extra:
+mounts:
   volumes:
     - name: agentic-covenants-rules
       configMap:

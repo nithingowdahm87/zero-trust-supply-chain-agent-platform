@@ -1,0 +1,21 @@
+# Least-privilege read-only ClusterRole aggregated into Kyverno controllers
+# so ValidatingPolicy and ImageValidatingPolicy resources reach READY=True
+# for background reporting across built-in subresources and agent-sandbox CRDs.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: kyverno:agent-sandbox-reports-viewer
+  labels:
+    app.kubernetes.io/part-of: zero-trust-agent-platform
+    rbac.kyverno.io/aggregate-to-reports-controller: "true"
+    rbac.kyverno.io/aggregate-to-background-controller: "true"
+rules:
+  - apiGroups: [""]
+    resources: ["pods/ephemeralcontainers"]
+    verbs: ["get", "list", "watch"]
+  - apiGroups: ["agents.x-k8s.io"]
+    resources: ["sandboxes"]
+    verbs: ["get", "list", "watch"]
+  - apiGroups: ["extensions.agents.x-k8s.io"]
+    resources: ["sandboxtemplates", "sandboxclaims"]
+    verbs: ["get", "list", "watch"]

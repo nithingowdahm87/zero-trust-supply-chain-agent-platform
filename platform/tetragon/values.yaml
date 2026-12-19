@@ -46,7 +46,8 @@ tetragon:
     capabilities:
       drop:
         - ALL
-      # Minimal documented eBPF set required by Tetragon agent on EKS AL2023 kernels.
+      # Minimal documented eBPF set required by Tetragon agent on EKS AL2023 and
+      # WSL2 Linux 6.18 kernels (SYSLOG allows /proc/kallsyms reads under kptr_restrict=1).
       add:
         - BPF
         - PERFMON
@@ -56,6 +57,7 @@ tetragon:
         - NET_ADMIN
         - DAC_OVERRIDE
         - FOWNER
+        - SYSLOG
 
 export:
   mode: "stdout"

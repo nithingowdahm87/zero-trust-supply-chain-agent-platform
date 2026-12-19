@@ -26,6 +26,7 @@ out/
 *.tgz
 *.zip
 *.sbom.json
+evidence/**/*.spdx.json
 *.sig
 *.bundle
 

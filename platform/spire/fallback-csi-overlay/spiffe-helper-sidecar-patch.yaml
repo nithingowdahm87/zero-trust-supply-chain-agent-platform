@@ -33,7 +33,7 @@ data:
     daemon_mode = true
     health_checks {
       listener_enabled = true
-      bind_port = 8081
+      bind_port = 8091
     }
 ---
 # Reference PodTemplate patch illustrating how to wire `spiffe-helper` into
