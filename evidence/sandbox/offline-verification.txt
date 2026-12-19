@@ -1,12 +1,12 @@
 # Track 3 (Sandbox Platform) Offline Verification
-Timestamp: 2026-12-19T17:02:48Z
+Timestamp: 2026-12-19T17:07:52Z
 Repo root: /home/nithi/zero-trust-supply-chain-agent-platform
 
 
 === [trivy-platform-agent-sandbox] trivy config --severity HIGH,CRITICAL --exit-code 1 platform/agent-sandbox ===
-2026-12-19T17:02:49Z	INFO	[misconfig] Misconfiguration scanning is enabled
-2026-12-19T17:02:49Z	INFO	[checks-client] Using existing checks from cache	path="/home/nithi/.cache/trivy/policy/content"
-2026-12-19T17:02:50Z	INFO	Detected config files	num=6
+2026-12-19T17:07:52Z	INFO	[misconfig] Misconfiguration scanning is enabled
+2026-12-19T17:07:55Z	INFO	[checks-client] Using existing checks from cache	path="/home/nithi/.cache/trivy/policy/content"
+2026-12-19T17:07:56Z	INFO	Detected config files	num=6
 
 Report Summary
 
@@ -32,9 +32,9 @@ Legend:
 --> PASS (exit 0)
 
 === [trivy-platform-cilium] trivy config --severity HIGH,CRITICAL --exit-code 1 platform/cilium ===
-2026-12-19T17:02:50Z	INFO	[misconfig] Misconfiguration scanning is enabled
-2026-12-19T17:02:50Z	INFO	[checks-client] Using existing checks from cache	path="/home/nithi/.cache/trivy/policy/content"
-2026-12-19T17:02:50Z	INFO	Detected config files	num=4
+2026-12-19T17:07:56Z	INFO	[misconfig] Misconfiguration scanning is enabled
+2026-12-19T17:07:56Z	INFO	[checks-client] Using existing checks from cache	path="/home/nithi/.cache/trivy/policy/content"
+2026-12-19T17:07:57Z	INFO	Detected config files	num=4
 
 Report Summary
 
@@ -56,10 +56,10 @@ Legend:
 --> PASS (exit 0)
 
 === [trivy-platform-local-kind] trivy config --severity HIGH,CRITICAL --exit-code 1 platform/local-kind ===
-2026-12-19T17:02:51Z	INFO	[misconfig] Misconfiguration scanning is enabled
-2026-12-19T17:02:51Z	INFO	[checks-client] Using existing checks from cache	path="/home/nithi/.cache/trivy/policy/content"
-2026-12-19T17:02:51Z	INFO	Detected config files	num=0
-2026-12-19T17:02:51Z	WARN	[report] Supported files for scanner(s) not found.	scanners=[misconfig]
+2026-12-19T17:07:57Z	INFO	[misconfig] Misconfiguration scanning is enabled
+2026-12-19T17:07:57Z	INFO	[checks-client] Using existing checks from cache	path="/home/nithi/.cache/trivy/policy/content"
+2026-12-19T17:07:58Z	INFO	Detected config files	num=0
+2026-12-19T17:07:58Z	WARN	[report] Supported files for scanner(s) not found.	scanners=[misconfig]
 
 Report Summary
 

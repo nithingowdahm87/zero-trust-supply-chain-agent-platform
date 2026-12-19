@@ -13,7 +13,7 @@ spec:
       type: RuntimeDefault
   containers:
     - name: agent
-      image: docker.io/YOUR_DOCKERHUB_USER/zero-trust-agent:latest
+      image: docker.io/nithingowdahm87/zero-trust-agent:latest
       securityContext:
         allowPrivilegeEscalation: false
         readOnlyRootFilesystem: true

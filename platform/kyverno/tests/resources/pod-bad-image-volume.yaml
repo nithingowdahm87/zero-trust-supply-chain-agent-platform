@@ -18,7 +18,7 @@ spec:
         pullPolicy: IfNotPresent
   containers:
     - name: agent
-      image: docker.io/YOUR_DOCKERHUB_USER/zero-trust-agent@sha256:0000000000000000000000000000000000000000000000000000000000000000
+      image: docker.io/nithingowdahm87/zero-trust-agent@sha256:0000000000000000000000000000000000000000000000000000000000000000
       securityContext:
         allowPrivilegeEscalation: false
         readOnlyRootFilesystem: true

@@ -14,7 +14,6 @@ COSIGN_VERSION="v3.1.7"
 KYVERNO_VERSION="v1.20.0"
 KUBECTL_VERSION="v1.35.0"
 HELM_VERSION="v4.3.3"
-TERRAFORM_VERSION="1.17.3"
 
 INSTALL_DIR="${HOME}/.local/bin"
 ARCH="$(uname -m)"
@@ -203,31 +202,6 @@ install_helm() {
   install -m 0755 "${TMP_DIR}/linux-amd64/helm" "${INSTALL_DIR}/helm"
 }
 
-install_terraform() {
-  if command -v terraform >/dev/null 2>&1; then
-    echo "[ok] terraform already installed"
-    return
-  fi
-  local asset="terraform_${TERRAFORM_VERSION}_linux_amd64.zip"
-  local sums="terraform_${TERRAFORM_VERSION}_SHA256SUMS"
-  local base="https://releases.hashicorp.com/terraform/${TERRAFORM_VERSION}"
-
-  echo "[install] terraform v${TERRAFORM_VERSION} -> ${INSTALL_DIR}/terraform"
-  curl -fsSL "${base}/${asset}" -o "${TMP_DIR}/${asset}"
-  curl -fsSL "${base}/${sums}" -o "${TMP_DIR}/${sums}"
-  verify_sha256_from_manifest "${TMP_DIR}/${sums}" "${asset}"
-  unzip -oq "${TMP_DIR}/${asset}" -d "${TMP_DIR}"
-  install -m 0755 "${TMP_DIR}/terraform" "${INSTALL_DIR}/terraform"
-}
-
-check_aws_cli() {
-  if command -v aws >/dev/null 2>&1; then
-    echo "[ok] aws CLI already installed"
-  else
-    echo "[warn] aws CLI not found in PATH. Install AWS CLI v2 manually if EKS provisioning is needed."
-  fi
-}
-
 install_actionlint
 install_zizmor
 install_trivy
@@ -236,8 +210,6 @@ install_cosign
 install_kyverno
 install_kubectl
 install_helm
-install_terraform
-check_aws_cli
 
 echo ""
 echo "=== Tool Versions ==="
@@ -249,8 +221,6 @@ printf "cosign     : %s\n" "$(cosign version 2>/dev/null | grep -E 'GitVersion|c
 printf "kyverno    : %s\n" "$(kyverno version 2>/dev/null | head -n1 || echo 'missing')"
 printf "kubectl    : %s\n" "$(kubectl version --client --short 2>/dev/null || kubectl version --client 2>/dev/null | head -n1 || echo 'missing')"
 printf "helm       : %s\n" "$(helm version --short 2>/dev/null || echo 'missing')"
-printf "terraform  : %s\n" "$(terraform version 2>/dev/null | head -n1 || echo 'missing')"
-printf "aws        : %s\n" "$(aws --version 2>/dev/null || echo 'missing')"
 
 if [[ ":${PATH}:" != *":${INSTALL_DIR}:"* ]]; then
   echo ""

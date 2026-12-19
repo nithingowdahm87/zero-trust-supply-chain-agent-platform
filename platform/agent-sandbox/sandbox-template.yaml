@@ -42,7 +42,7 @@ spec:
           # PLACEHOLDER DIGEST: update via a reviewed digest-pinning PR after
           # `.github/workflows/promote-digest.yml` verifies the signed image digest
           # pushed to Docker Hub. Never use floating or mutable tags.
-          image: docker.io/YOUR_DOCKERHUB_USER/zero-trust-agent@sha256:0000000000000000000000000000000000000000000000000000000000000000
+          image: docker.io/nithingowdahm87/zero-trust-agent@sha256:0000000000000000000000000000000000000000000000000000000000000000
           imagePullPolicy: IfNotPresent
           ports:
             - name: https-mtls

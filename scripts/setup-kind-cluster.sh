@@ -30,11 +30,12 @@ CILIUM_VALUES="${REPO_ROOT}/platform/local-kind/cilium-kind-values.yaml"
 
 # Pinned chart & component versions
 CILIUM_CHART_VERSION="${CILIUM_CHART_VERSION:-1.20.5}"
-KYVERNO_CHART_VERSION="${KYVERNO_CHART_VERSION:-3.10.0}"      # appVersion v1.20.0
-AGENT_SANDBOX_VERSION="${AGENT_SANDBOX_VERSION:-}"           # set e.g. v0.3.0 to pin
+KYVERNO_CHART_VERSION="${KYVERNO_CHART_VERSION:-3.10.0}"         # appVersion v1.20.0
+AGENT_SANDBOX_VERSION="${AGENT_SANDBOX_VERSION:-v1.0.15}"      # pinned OSS v1beta1 release
 TETRAGON_CHART_VERSION="${TETRAGON_CHART_VERSION:-1.8.0}"
-FALCO_CHART_VERSION="${FALCO_CHART_VERSION:-9.2.2}"          # appVersion 0.45.2
-SPIRE_CHART_VERSION="${SPIRE_CHART_VERSION:-}"               # optional explicit pin
+FALCO_CHART_VERSION="${FALCO_CHART_VERSION:-9.2.2}"             # appVersion 0.45.2
+SPIRE_CRDS_CHART_VERSION="${SPIRE_CRDS_CHART_VERSION:-0.6.1}"
+SPIRE_CHART_VERSION="${SPIRE_CHART_VERSION:-0.31.1}"
 
 GVISOR_RELEASE="${GVISOR_RELEASE:-latest}"
 RUNSC_SHA256="${RUNSC_SHA256:-}"
@@ -214,9 +215,6 @@ kubectl -n kyverno rollout status deployment/kyverno-admission-controller --time
 # ---------------------------------------------------------------------------
 # 5. Install kubernetes-sigs/agent-sandbox (v1beta1 controller & CRDs)
 # ---------------------------------------------------------------------------
-if [[ -z "${AGENT_SANDBOX_VERSION}" ]]; then
-  AGENT_SANDBOX_VERSION="$(curl -fsSL https://api.github.com/repos/kubernetes-sigs/agent-sandbox/releases/latest | jq -r '.tag_name')"
-fi
 log "Installing kubernetes-sigs/agent-sandbox (${AGENT_SANDBOX_VERSION})..."
 kubectl apply -f "https://github.com/kubernetes-sigs/agent-sandbox/releases/download/${AGENT_SANDBOX_VERSION}/sandbox-with-extensions.yaml"
 kubectl wait --for=condition=Established --timeout=2m \
@@ -259,24 +257,20 @@ kubectl -n falco-system rollout status daemonset/falco --timeout=3m
 # ---------------------------------------------------------------------------
 # 8. Install SPIRE + check PodCertificateRequest API availability
 # ---------------------------------------------------------------------------
-log "Installing SPIRE (trustDomain=zero-trust.agent.internal)..."
+log "Installing SPIRE (spire-crds v${SPIRE_CRDS_CHART_VERSION}, spire v${SPIRE_CHART_VERSION}, trustDomain=zero-trust.agent.internal)..."
 helm repo add spiffe https://spiffe.github.io/helm-charts-hardened/ --force-update
 helm repo update spiffe
 helm upgrade --install spire-crds spiffe/spire-crds \
+  --version "${SPIRE_CRDS_CHART_VERSION}" \
   --namespace spire-system \
   --create-namespace \
   --wait --timeout 3m
 
-SPIRE_ARGS=(
-  upgrade --install spire spiffe/spire
-  --namespace spire-system
-  -f "${REPO_ROOT}/platform/spire/values.yaml"
+helm upgrade --install spire spiffe/spire \
+  --version "${SPIRE_CHART_VERSION}" \
+  --namespace spire-system \
+  -f "${REPO_ROOT}/platform/spire/values.yaml" \
   --wait --timeout 5m
-)
-if [[ -n "${SPIRE_CHART_VERSION}" ]]; then
-  SPIRE_ARGS+=(--version "${SPIRE_CHART_VERSION}")
-fi
-helm "${SPIRE_ARGS[@]}"
 
 kubectl -n spire-system rollout status statefulset/spire-server --timeout=3m
 kubectl -n spire-system rollout status daemonset/spire-agent --timeout=3m

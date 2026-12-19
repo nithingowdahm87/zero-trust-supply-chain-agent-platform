@@ -2,7 +2,7 @@
 
 > **Phase:** Phase 2 (Design & Governance Only)  
 > **Last Grounded:** December 18, 2026  
-> **Scope:** Design contract for Layers 1–4 across CI/CD, supply-chain admission, EKS/gVisor sandboxing, and runtime enforcement + cryptographic identity. No application code, workflows, Terraform, or Kubernetes manifests are authored in this phase.
+> **Scope:** Design contract for Layers 1–4 across CI/CD, supply-chain admission, local Kind v1.35 / gVisor sandboxing, and runtime enforcement + cryptographic identity.
 
 ---
 
@@ -57,7 +57,7 @@ flowchart TB
 | :--- | :--- | :--- | :--- |
 | **Layer 1: CI Hardening** | Prevent workflow poisoning, credential leaks, and vulnerable builds | GitHub Actions, Dependabot, `actionlint`, `zizmor`, Gitleaks, Semgrep, Trivy, `go test` | 40-char commit SHA pinning (`# vX.Y.Z`); top-level `permissions: {}`; `persist-credentials: false`; `env:` indirection for `github.event.*`; zero static AWS/LLM keys |
 | **Layer 2: Supply Chain Integrity** | Bind running container digests cryptographically to audited CI builds | Syft 1.57.2 (SPDX + CycloneDX), Cosign v3.1.7 keyless (OCI 1.1 referrer bundle), `actions/attest-build-provenance@v4`, `actions/attest@v4`, Kyverno v1.20.0 CEL | No `slsa-framework/slsa-github-generator` (archived Dec 2, 2026); tagless `subject-name` + `subject-digest`; digest-only promotion (`@sha256:...`); explicit registry allowlist; `policies.kyverno.io/v1` with custom `spec.images` extractors for CRDs |
-| **Layer 3: Sandboxed Execution** | Contain prompt-injection RCE, SSRF, and data exfiltration on hardened EKS | Terraform EKS v1.35 blueprint (`awslabs/ai-on-eks`), `kubernetes-sigs/agent-sandbox` (`agent-sandboxes` ns), gVisor (`runsc`, `systrap`), Cilium `cilium.io/v2` native ENI | Private EKS API, CMK KMS, IMDSv2 + `hop_limit=1`, Pod Identity only for system add-ons; PSS `restricted` + Kyverno `ValidatingPolicy` enforcing `runtimeClassName: gvisor`, RO rootfs, `automountServiceAccountToken: false`; one-session-one-sandbox; default-deny + `egressDeny`/`ingressDeny` quarantine |
+| **Layer 3: Sandboxed Execution** | Contain prompt-injection RCE, SSRF, and data exfiltration on local Kind v1.35 | `platform/local-kind/` (Kind v1.35, `disableDefaultCNI`, `kubeProxyMode: "none"`), `kubernetes-sigs/agent-sandbox` (`agent-sandboxes` ns), gVisor (`runsc`, `systrap`), Cilium `cilium.io/v2` (`ipam.mode: kubernetes`) | Digest-pinned Kind nodes, `PodCertificateRequest` enabled; PSS `restricted` + Kyverno `ValidatingPolicy` enforcing `runtimeClassName: gvisor`, RO rootfs, `automountServiceAccountToken: false`; one-session-one-sandbox; default-deny + `egressDeny`/`ingressDeny` quarantine |
 | **Layer 4: Runtime & Identity** | Block host escapes, detect anomalous agent behavior, eliminate bearer tokens | Tetragon `TracingPolicyNamespaced`, Falco `driver.kind: modern_ebpf` (`peopleforrester/agentic-covenants`), SPIFFE/SPIRE (`k8s_psat`), K8s v1.35 `PodCertificateRequest` | `sys_setns`/`sys_unshare` -> `Sigkill` (primary enforcement on `runc` control plane; `runsc` baselined before `Sigkill`); Falco 0.44+ HTTP JSON -> Falcosidekick (no gRPC, no `gvisor` engine) + gVisor `seccheck` stream; deterministic quarantine kill-switch; ED25519 atomic `credentialBundlePath` (`>= 3600s` TTL) + `spiffe-helper` sidecar in CSI fallback |
 
 ---
@@ -93,7 +93,7 @@ All API groups, versions, and key fields below were grounded via the `context7` 
 | `kyverno` | `/home/nithi/.local/bin/kyverno` | `v1.20.0` (built `2026-11-11`) |
 | `kubectl` | `/home/nithi/.local/bin/kubectl` | Client `v1.35.0` |
 | `helm` | `/home/nithi/.local/bin/helm` | `v4.3.3+gcd79a89` |
-| `terraform` | `/home/nithi/.local/bin/terraform` | `v1.17.3` |
+| `kind` | `kind` | `v0.33.0` |
 
 > **Not currently installed on host `PATH`:** `go`, `crane`, `oras`, `gitleaks`, and `semgrep` (run inside CI containers/pinned actions in Phase 3, or install locally via `scripts/install-tools.sh` if executing offline host checks).
 
@@ -137,19 +137,10 @@ To keep the platform self-contained with zero LLM billing secrets while exercisi
 │   ├── go.mod
 │   ├── Dockerfile
 │   └── .dockerignore
-├── infra/terraform/                        # Track 3: Sandbox Platform
-│   ├── versions.tf
-│   ├── variables.tf
-│   ├── outputs.tf
-│   ├── kms.tf
-│   ├── vpc.tf
-│   ├── eks.tf
-│   ├── iam_oidc.tf
-│   ├── node_pools.tf
-│   ├── templates/nodeadm-gvisor.yaml.tftpl
-│   ├── terraform.tfvars.example
-│   └── .terraform.lock.hcl
 ├── platform/
+│   ├── local-kind/                         # Track 3: Local Kind v1.35 cluster & Cilium values
+│   │   ├── kind-config.yaml
+│   │   └── cilium-kind-values.yaml
 │   ├── kyverno/                            # Track 1/2: Supply Chain
 │   │   ├── policies/
 │   │   │   ├── require-digest-and-registry.yaml   # ValidatingPolicy: @sha256 + registry allowlist

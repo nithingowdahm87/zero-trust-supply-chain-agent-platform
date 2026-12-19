@@ -50,13 +50,13 @@ spec:
         resources: ["sandboxtemplates"]
   matchImageReferences:
     # Match both docker.io/ and normalized index.docker.io/ Docker Hub references.
-    - glob: docker.io/YOUR_DOCKERHUB_USER/zero-trust-agent@*
-    - glob: docker.io/YOUR_DOCKERHUB_USER/zero-trust-agent:*
-    - glob: index.docker.io/YOUR_DOCKERHUB_USER/zero-trust-agent@*
-    - glob: index.docker.io/YOUR_DOCKERHUB_USER/zero-trust-agent:*
+    - glob: docker.io/nithingowdahm87/zero-trust-agent@*
+    - glob: docker.io/nithingowdahm87/zero-trust-agent:*
+    - glob: index.docker.io/nithingowdahm87/zero-trust-agent@*
+    - glob: index.docker.io/nithingowdahm87/zero-trust-agent:*
     - expression: >-
         image(ref).registry() in ["docker.io", "index.docker.io"] &&
-        image(ref).repository() == "YOUR_DOCKERHUB_USER/zero-trust-agent"
+        image(ref).repository() == "nithingowdahm87/zero-trust-agent"
   validationConfigurations:
     mutateDigest: true
     verifyDigest: true

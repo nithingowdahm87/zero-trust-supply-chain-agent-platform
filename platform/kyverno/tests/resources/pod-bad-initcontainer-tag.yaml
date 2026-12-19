@@ -13,7 +13,7 @@ spec:
       type: RuntimeDefault
   initContainers:
     - name: init-fetch
-      image: docker.io/YOUR_DOCKERHUB_USER/zero-trust-agent:v1.0.0
+      image: docker.io/nithingowdahm87/zero-trust-agent:v1.0.0
       securityContext:
         allowPrivilegeEscalation: false
         readOnlyRootFilesystem: true
@@ -23,7 +23,7 @@ spec:
             - ALL
   containers:
     - name: agent
-      image: docker.io/YOUR_DOCKERHUB_USER/zero-trust-agent@sha256:0000000000000000000000000000000000000000000000000000000000000000
+      image: docker.io/nithingowdahm87/zero-trust-agent@sha256:0000000000000000000000000000000000000000000000000000000000000000
       securityContext:
         allowPrivilegeEscalation: false
         readOnlyRootFilesystem: true

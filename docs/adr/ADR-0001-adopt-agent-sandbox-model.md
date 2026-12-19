@@ -11,7 +11,7 @@ Accepted
 
 Project 3 executes autonomous AI-agent workloads that process untrusted prompts and invoke external or diagnostic tools. Unlike traditional stateless web services, an AI agent can be steered by indirect prompt injection into attempting arbitrary code execution, credential discovery, internal service scanning, or data exfiltration.
 
-The platform runs on Amazon EKS (`v1.35`) with Terraform infrastructure modeled on `awslabs/ai-on-eks`. We need a Kubernetes-native workload primitive and isolation boundary that:
+The platform runs locally on Kind (Kubernetes `v1.35`) with Docker Hub (`docker.io/nithingowdahm87/zero-trust-agent`) and declarative manifests under `platform/local-kind/`. We need a Kubernetes-native workload primitive and isolation boundary that:
 1. Enforces strong kernel-level isolation between untrusted agent sessions and the shared host node.
 2. Supports **one-session-one-sandbox** ephemeral lifecycles with fast startup latency (`< 200ms` claim acquisition) without keeping long-lived stateful agent pods running.
 3. Operates on standard non-metal EC2 instances without forcing costly bare-metal instance families solely for MVP/demo deployment.
@@ -64,21 +64,21 @@ We adopt **`kubernetes-sigs/agent-sandbox`** (`agents.x-k8s.io/v1beta1` `Sandbox
   - Drastically reduced host-kernel attack surface for untrusted AI-agent sessions via gVisor's userspace Sentry kernel.
   - Sub-200ms warm sandbox acquisition with strict one-session-one-sandbox teardown and zero cross-session bleed.
   - Runs on standard non-metal EC2 instances with native Cilium ENI L7 FQDN enforcement and triple-blocked IMDS.
-  - Clear, declarative separation of concerns between `platform/agent-sandbox/`, `platform/cilium/`, and `infra/terraform/`.
+  - Clear, declarative separation of concerns between `platform/agent-sandbox/`, `platform/cilium/`, and `platform/local-kind/`.
 - **Negative / Operational Overhead:**
   - **Host eBPF visibility blind spot:** Host Tetragon kprobes and Falco `modern_ebpf` (Falco `0.44+` removed its native `gvisor` engine) cannot inspect syscalls intercepted inside gVisor's Sentry userspace kernel. Compensating control: treat Tetragon/Falco as outer host-boundary enforcement and ingest gVisor's native `seccheck` audit stream for inner-sandbox telemetry.
   - **SPIFFE/CSI compatibility risk:** Host-mounted Unix sockets (`/run/spire/sockets/agent.sock`) and specialized VFS `ioctl`s can behave differently across gVisor's Gofer/Sentry boundary; prefer projected `PodCertificateRequest` file bundles where supported and runtime-test `spiffe-csi-driver` inside `runsc`.
   - **Node bootstrap maintenance:** Must track pinned gVisor release checksums and verify the EKS v1.35 AL2023 containerd 2.x CRI plugin table path (`io.containerd.cri.v1.runtime` vs legacy `io.containerd.grpc.v1.cri`).
   - **Minor compute overhead:** `RuntimeClass` reserves `50m` CPU / `128Mi` memory fixed overhead per sandbox for Sentry/Gofer.
 - **Follow-Up Work Required:**
-  - Author `infra/terraform/`, `platform/agent-sandbox/`, and `platform/cilium/` in Phase 3 (Track 3).
+  - Author `platform/local-kind/`, `platform/agent-sandbox/`, and `platform/cilium/` for local Kind v1.35.
   - Verify AL2023 containerd 2.x config path and native Cilium ENI `bpf.masquerade` behavior during live EKS v1.35 bring-up.
   - Capture live egress drop, IMDS block, and warm-pool claim evidence under `evidence/sandbox/`.
 
 ## Verification Gate
 
-- `terraform -chdir=infra/terraform fmt -check -recursive && terraform -chdir=infra/terraform init -backend=false && terraform -chdir=infra/terraform validate` -> exit `0`
-- `trivy config --severity HIGH,CRITICAL --exit-code 1 infra/terraform` (run separately per directory for `platform/agent-sandbox` and `platform/cilium`; Trivy rejects multiple targets) -> exit `0`
+- `bash -n scripts/setup-kind-cluster.sh` -> exit `0`
+- `trivy config --severity HIGH,CRITICAL --exit-code 1 platform/local-kind` (run separately per directory for `platform/agent-sandbox` and `platform/cilium`; Trivy rejects multiple targets) -> exit `0`
 - `kubectl apply --dry-run=client --validate=false -k platform/agent-sandbox` and `-k platform/cilium` -> exit `0` (followed by `--dry-run=server` on live cluster with pinned CRDs)
 - `helm template cilium cilium/cilium --version <pinned> -n kube-system -f platform/cilium/cilium-values.yaml` confirms `l7Proxy: true` and `kubeProxyReplacement: true` -> exit `0`
 - Static grep invariant check confirming zero matches for `:latest`, `aws_iam_access_key`, `hostPath`, `privileged: true`, or `allowPrivilegeEscalation: true`

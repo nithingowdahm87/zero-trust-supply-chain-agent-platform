@@ -1,17 +1,3 @@
-# Terraform
-**/.terraform/
-*.tfstate
-*.tfstate.*
-# Commit .terraform.lock.hcl for reproducible provider pins
-crash.log
-crash.*.log
-*.tfvars
-!*.tfvars.example
-override.tf
-override.tf.json
-*_override.tf
-*_override.tf.json
-
 # Secrets, keys, and local environment files
 .env
 .env.*

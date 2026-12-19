@@ -20,7 +20,7 @@ concurrency:
   cancel-in-progress: false
 
 env:
-  SOURCE_REPO: docker.io/YOUR_DOCKERHUB_USER/zero-trust-agent
+  SOURCE_REPO: docker.io/nithingowdahm87/zero-trust-agent
   EXPECTED_REPO: nithingowdahm87/zero-trust-supply-chain-agent-platform
   EXPECTED_WORKFLOW: nithingowdahm87/zero-trust-supply-chain-agent-platform/.github/workflows/build-sign-attest.yml
   EXPECTED_IDENTITY: https://github.com/nithingowdahm87/zero-trust-supply-chain-agent-platform/.github/workflows/build-sign-attest.yml@refs/heads/main

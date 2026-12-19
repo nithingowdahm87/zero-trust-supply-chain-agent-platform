@@ -14,13 +14,13 @@ EXPECTED_REPO="nithingowdahm87/zero-trust-supply-chain-agent-platform"
 EXPECTED_WORKFLOW="${EXPECTED_REPO}/.github/workflows/build-sign-attest.yml"
 EXPECTED_IDENTITY="https://github.com/${EXPECTED_WORKFLOW}@refs/heads/main"
 EXPECTED_ISSUER="https://token.actions.githubusercontent.com"
-EXPECTED_IMAGE_REPO="docker.io/YOUR_DOCKERHUB_USER/zero-trust-agent"
-EXPECTED_IMAGE_REPO_NORMALIZED="index.docker.io/YOUR_DOCKERHUB_USER/zero-trust-agent"
+EXPECTED_IMAGE_REPO="docker.io/nithingowdahm87/zero-trust-agent"
+EXPECTED_IMAGE_REPO_NORMALIZED="index.docker.io/nithingowdahm87/zero-trust-agent"
 
 ONLINE_IMAGE=""
 if [[ "${1:-}" == "--online" ]]; then
   ONLINE_IMAGE="${2:-}"
-  if [[ ! "$ONLINE_IMAGE" =~ ^(docker\.io|index\.docker\.io)/YOUR_DOCKERHUB_USER/zero-trust-agent@sha256:[0-9a-f]{64}$ ]]; then
+  if [[ ! "$ONLINE_IMAGE" =~ ^(docker\.io|index\.docker\.io)/nithingowdahm87/zero-trust-agent@sha256:[0-9a-f]{64}$ ]]; then
     echo "Usage: $0 --online (${EXPECTED_IMAGE_REPO}|${EXPECTED_IMAGE_REPO_NORMALIZED})@sha256:<64-hex-digest>" >&2
     exit 2
   fi
@@ -58,8 +58,8 @@ check_dockerhub_registry_refs() {
     return 1
   fi
   for pol in platform/kyverno/policies/verify-agent-signature.yaml platform/kyverno/policies/verify-agent-attestations.yaml; do
-    if ! grep -q "docker.io/YOUR_DOCKERHUB_USER/zero-trust-agent" "$pol" \
-      || ! grep -q "index.docker.io/YOUR_DOCKERHUB_USER/zero-trust-agent" "$pol"; then
+    if ! grep -q "docker.io/nithingowdahm87/zero-trust-agent" "$pol" \
+      || ! grep -q "index.docker.io/nithingowdahm87/zero-trust-agent" "$pol"; then
       echo "ERROR: ${pol} must match both docker.io and index.docker.io forms."
       return 1
     fi

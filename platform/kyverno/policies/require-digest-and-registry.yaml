@@ -49,8 +49,8 @@ spec:
     - name: approvedPrefixes
       expression: >-
         [
-          "docker.io/YOUR_DOCKERHUB_USER/zero-trust-agent@",
-          "index.docker.io/YOUR_DOCKERHUB_USER/zero-trust-agent@",
+          "docker.io/nithingowdahm87/zero-trust-agent@",
+          "index.docker.io/nithingowdahm87/zero-trust-agent@",
           "ghcr.io/spiffe/spiffe-helper@",
           "ghcr.io/spiffe/spire-server@",
           "ghcr.io/spiffe/spire-agent@",

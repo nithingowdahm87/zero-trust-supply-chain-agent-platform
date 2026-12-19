@@ -2,7 +2,7 @@
 
 ## Overview
 
-This repository implements a defense-in-depth, zero-trust platform for building, attesting, and executing untrusted AI-agent workloads on a local Kind (Kubernetes v1.35) cluster using Docker Hub (`docker.io/YOUR_DOCKERHUB_USER/zero-trust-agent`). Every artifact is cryptographically verified from CI commit to runtime kernel boundary.
+This repository implements a defense-in-depth, zero-trust platform for building, attesting, and executing untrusted AI-agent workloads on a local Kind (Kubernetes v1.35) cluster using Docker Hub (`docker.io/nithingowdahm87/zero-trust-agent`). Every artifact is cryptographically verified from CI commit to runtime kernel boundary.
 
 ## Target 4-Layer Architecture
 
@@ -25,7 +25,6 @@ This repository implements a defense-in-depth, zero-trust platform for building,
 docs/adr/                 # Architecture Decision Records
 .github/workflows/        # Hardened CI/CD and attestation pipelines
 app/                      # Sample AI-agent workload and container build
-infra/terraform/          # Legacy EKS/VPC Terraform blueprint (retained, inactive for local Kind)
 platform/
   local-kind/             # Local Kind v1.35 cluster config & Cilium Helm values
   kyverno/                # ImageValidatingPolicy & admission guardrails

@@ -14,7 +14,7 @@ concurrency:
 
 env:
   REGISTRY: docker.io
-  IMAGE_NAME: YOUR_DOCKERHUB_USER/zero-trust-agent
+  IMAGE_NAME: nithingowdahm87/zero-trust-agent
   COSIGN_VERSION: v3.1.7
   SYFT_VERSION: v1.58.0
   TRIVY_VERSION: v0.77.0
