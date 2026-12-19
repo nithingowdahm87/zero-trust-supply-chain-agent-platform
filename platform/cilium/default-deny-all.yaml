@@ -1,0 +1,18 @@
+# Grounded against cilium.io/v2 CiliumNetworkPolicy (context7: /websites/cilium_io_en_stable).
+# Default-deny ALL ingress and egress for every pod in `agent-sandboxes`.
+# Subsequent allowlist policies add narrowly scoped rules only.
+apiVersion: cilium.io/v2
+kind: CiliumNetworkPolicy
+metadata:
+  name: default-deny-all
+  namespace: agent-sandboxes
+  labels:
+    app.kubernetes.io/part-of: zero-trust-agent-platform
+    app.kubernetes.io/component: ai-agent-sandbox
+spec:
+  description: "Default-deny all ingress and egress traffic for AI-agent sandboxes."
+  endpointSelector: {}
+  ingress:
+    - {}
+  egress:
+    - {}

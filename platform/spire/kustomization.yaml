@@ -1,0 +1,19 @@
+# Kustomization for SPIFFE/SPIRE + Kubernetes v1.35 PodCertificateRequest (Layer 4).
+# NOTE: values.yaml is intentionally excluded from resources because it is a
+# Helm values file consumed by:
+#   helm upgrade --install spire spiffe/spire \
+#     -n spire-system --create-namespace -f platform/spire/values.yaml
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+
+labels:
+  - pairs:
+      app.kubernetes.io/part-of: zero-trust-agent-platform
+    includeSelectors: false
+
+resources:
+  - rbac.yaml
+  - cluster-spiffe-ids.yaml
+  - cluster-trust-bundle.yaml
+  - pod-certificate-template.yaml
+  - mtls-verification-config.yaml

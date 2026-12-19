@@ -1,0 +1,199 @@
+name: CI Security & Static Verification
+
+on:
+  push:
+    branches:
+      - main
+  pull_request:
+    branches:
+      - main
+
+permissions: {}
+
+concurrency:
+  group: ci-security-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  ACTIONLINT_VERSION: "1.7.12"
+  ACTIONLINT_SHA256: "8aca8db96f1b94770f1b0d72b6dddcb1ebb8123cb3712530b08cc387b349a3d8"
+  GITLEAKS_VERSION: "8.30.1"
+  GITLEAKS_SHA256: "551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb"
+  KYVERNO_VERSION: "v1.20.0"
+  KYVERNO_SHA256: "06b8f3ca7b5626473be8fb4d343ad54ab84e317142766f72420e7d44b80942e2"
+
+jobs:
+  workflow-lint:
+    name: Workflow Lint (actionlint + zizmor)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Install actionlint (SHA-256 verified)
+        shell: bash
+        run: |
+          set -euo pipefail
+          archive="actionlint_${ACTIONLINT_VERSION}_linux_amd64.tar.gz"
+          curl -fsSL --retry 3 \
+            "https://github.com/rhysd/actionlint/releases/download/v${ACTIONLINT_VERSION}/${archive}" \
+            -o "/tmp/${archive}"
+          echo "${ACTIONLINT_SHA256}  /tmp/${archive}" | sha256sum -c -
+          tar -xzf "/tmp/${archive}" -C /usr/local/bin actionlint
+          rm -f "/tmp/${archive}"
+          actionlint -version
+
+      - name: Run actionlint
+        shell: bash
+        run: actionlint
+
+      - name: Run zizmor (pedantic)
+        uses: zizmorcore/zizmor-action@1b4550e929643b8b26a62303c6bd64814271a4f1 # v0.9.2
+        with:
+          inputs: .github/workflows
+          persona: pedantic
+          advanced-security: false
+          annotations: true
+          online-audits: false
+          version: v1.33.1
+
+  secret-scan:
+    name: Secret Scan (Gitleaks)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout repository (full history)
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Install gitleaks (SHA-256 verified)
+        shell: bash
+        run: |
+          set -euo pipefail
+          archive="gitleaks_${GITLEAKS_VERSION}_linux_x64.tar.gz"
+          curl -fsSL --retry 3 \
+            "https://github.com/gitleaks/gitleaks/releases/download/v${GITLEAKS_VERSION}/${archive}" \
+            -o "/tmp/${archive}"
+          echo "${GITLEAKS_SHA256}  /tmp/${archive}" | sha256sum -c -
+          tar -xzf "/tmp/${archive}" -C /usr/local/bin gitleaks
+          rm -f "/tmp/${archive}"
+          gitleaks version
+
+      - name: Run Gitleaks
+        shell: bash
+        run: gitleaks git --redact --exit-code 1 .
+
+  sast-semgrep:
+    name: SAST (Semgrep)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    container:
+      image: docker.io/semgrep/semgrep:1.190.0@sha256:7addb2e70ff1a67e571b3b5ace219c6148b3cb0ba533008a6e1cf5d6ef164402
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Run Semgrep rule packs
+        shell: bash
+        run: |
+          set -euo pipefail
+          semgrep scan \
+            --config p/default \
+            --config p/golang \
+            --config p/dockerfile \
+            --config p/kubernetes \
+            --error \
+            --metrics off \
+            .
+
+  go-test:
+    name: Go Vet & Race Tests
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Setup Go
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: app/go.mod
+          cache: false
+
+      - name: Run go vet and race tests
+        working-directory: app
+        shell: bash
+        run: |
+          set -euo pipefail
+          go vet ./...
+          go test -race -count=1 ./...
+
+  iac-policy-invariants:
+    name: Trivy Config, Kyverno & Invariants
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Run Trivy config scan
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        with:
+          scan-type: config
+          scan-ref: .
+          exit-code: "1"
+          severity: HIGH,CRITICAL
+          format: table
+          version: v0.77.0
+
+      - name: Install Kyverno CLI (SHA-256 verified)
+        shell: bash
+        run: |
+          set -euo pipefail
+          archive="kyverno-cli_${KYVERNO_VERSION}_linux_x86_64.tar.gz"
+          curl -fsSL --retry 3 \
+            "https://github.com/kyverno/kyverno/releases/download/${KYVERNO_VERSION}/${archive}" \
+            -o "/tmp/${archive}"
+          echo "${KYVERNO_SHA256}  /tmp/${archive}" | sha256sum -c -
+          tar -xzf "/tmp/${archive}" -C /usr/local/bin kyverno
+          rm -f "/tmp/${archive}"
+          kyverno version
+
+      - name: Run Kyverno offline policy tests
+        shell: bash
+        run: kyverno test platform/kyverno
+
+      - name: Enforce negative supply-chain invariants
+        shell: bash
+        run: |
+          set -euo pipefail
+          hits="$(grep -rnE --exclude-dir=tests 'slsa-framework/slsa-github-generator|:latest\b' \
+            .github/workflows app platform/kyverno/policies \
+            | grep -vE '^(platform/kyverno/policies/require-digest-and-registry\.yaml:.*(Rejects :latest|!img\.matches\(":latest|must not use the mutable :latest)|\.github/workflows/ci-security\.yml:.*grep -rnE)' || true)"
+          if [[ -n "$hits" ]]; then
+            echo "$hits"
+            echo "ERROR: Forbidden reference detected"
+            exit 1
+          fi
+          echo "PASS: Negative invariants clean"

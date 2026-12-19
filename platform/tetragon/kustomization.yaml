@@ -1,0 +1,16 @@
+# Kustomization for Cilium Tetragon TracingPolicy manifests (Layer 4).
+# NOTE: values.yaml is intentionally excluded from resources because it is a
+# Helm values file consumed by:
+#   helm upgrade --install tetragon cilium/tetragon \
+#     --version 1.8.0 -n kube-system -f platform/tetragon/values.yaml
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+
+metadata:
+  name: platform-tetragon-policies
+
+resources:
+  - block-sys-setns-escape.yaml
+  - monitor-agent-sandbox-syscalls.yaml
+  - deny-sensitive-cred-reads.yaml
+  - detect-escape-syscalls.yaml

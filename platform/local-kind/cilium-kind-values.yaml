@@ -1,0 +1,73 @@
+# Cilium Helm values for local Kind (Kubernetes v1.35.8) with kube-proxy
+# replacement, L7 DNS/FQDN proxy, and Hubble observability.
+# Grounded against Cilium v1.20.x Helm Reference (context7: /websites/cilium_io_en_stable).
+#
+# Deployment command (pinned chart version):
+#   helm upgrade --install cilium oci://quay.io/cilium/charts/cilium --version 1.20.5 \
+#     --namespace kube-system \
+#     -f platform/local-kind/cilium-kind-values.yaml \
+#     --set k8sServiceHost="${CONTROL_PLANE_IP}" \
+#     --set k8sServicePort=6443
+
+cni:
+  chainingMode: none
+  exclusive: true
+
+# Kubernetes IPAM mode for Kind (replaces AWS ENI mode).
+ipam:
+  mode: kubernetes
+
+# Replace kube-proxy with Cilium eBPF service load balancing.
+kubeProxyReplacement: true
+
+# Default API server endpoint inside Kind Docker bridge network.
+# scripts/setup-kind-cluster.sh overrides k8sServiceHost with the resolved
+# control-plane container IP via `docker inspect` before Cilium starts.
+k8sServiceHost: zero-trust-platform-control-plane
+k8sServicePort: 6443
+
+# Required for L7 DNS inspection and `toFQDNs` / `egressDeny` enforcement.
+l7Proxy: true
+
+dnsProxy:
+  enableDnsCompression: true
+  # Maps to agent flag `--tofqdns-dns-reject-response-code=refused`.
+  dnsRejectResponseCode: "refused"
+
+# Enforce network policies strictly (deny unmatched traffic when any policy selects a pod).
+policyEnforcementMode: default
+
+# Single operator replica for local 3-node Kind resource efficiency.
+operator:
+  replicas: 1
+  rollOutPods: true
+
+# Enable Hubble observability & Relay for audit evidence of ALLOW/DROP verdicts.
+hubble:
+  enabled: true
+  relay:
+    enabled: true
+    replicas: 1
+  metrics:
+    enabled:
+      - dns
+      - drop
+      - tcp
+      - flow
+      - policy:sourceContext=workload|identity;destinationContext=workload|identity
+  ui:
+    enabled: false
+
+# Avoid host-level DNS bypasses / enforce strict socket LB behavior.
+socketLB:
+  enabled: true
+  hostNamespaceOnly: true
+
+# Kind containers already have cgroup v2 mounted at /sys/fs/cgroup.
+cgroup:
+  autoMount:
+    enabled: false
+  hostRoot: /sys/fs/cgroup
+
+bpf:
+  masquerade: true

@@ -1,0 +1,88 @@
+apiVersion: policies.kyverno.io/v1
+kind: ValidatingPolicy
+metadata:
+  name: require-digest-and-registry
+  annotations:
+    policies.kyverno.io/title: Require Immutable Digest and Approved Registry
+    policies.kyverno.io/category: Software Supply Chain Security
+    policies.kyverno.io/severity: critical
+    policies.kyverno.io/minversion: 1.20.0
+    policies.kyverno.io/description: >-
+      Rejects :latest tags, non-digest image references, and any image outside
+      the approved registry allowlist across built-in workload controllers,
+      ephemeral containers, and agent-sandbox v1beta1 CRDs.
+spec:
+  validationActions:
+    - Deny
+  failurePolicy: Fail
+  matchConstraints:
+    # Exclude only RBAC-restricted, audited control-plane namespaces to avoid webhook deadlock.
+    namespaceSelector:
+      matchExpressions:
+        - key: kubernetes.io/metadata.name
+          operator: NotIn
+          values:
+            - kube-system
+            - kyverno
+    resourceRules:
+      - apiGroups: [""]
+        apiVersions: ["v1"]
+        operations: ["CREATE", "UPDATE"]
+        resources: ["pods", "pods/ephemeralcontainers"]
+      - apiGroups: ["apps"]
+        apiVersions: ["v1"]
+        operations: ["CREATE", "UPDATE"]
+        resources: ["deployments", "statefulsets", "daemonsets", "replicasets"]
+      - apiGroups: ["batch"]
+        apiVersions: ["v1"]
+        operations: ["CREATE", "UPDATE"]
+        resources: ["jobs", "cronjobs"]
+      - apiGroups: ["agents.x-k8s.io"]
+        apiVersions: ["v1beta1"]
+        operations: ["CREATE", "UPDATE"]
+        resources: ["sandboxes"]
+      - apiGroups: ["extensions.agents.x-k8s.io"]
+        apiVersions: ["v1beta1"]
+        operations: ["CREATE", "UPDATE"]
+        resources: ["sandboxtemplates"]
+  variables:
+    - name: approvedPrefixes
+      expression: >-
+        [
+          "docker.io/YOUR_DOCKERHUB_USER/zero-trust-agent@",
+          "index.docker.io/YOUR_DOCKERHUB_USER/zero-trust-agent@",
+          "ghcr.io/spiffe/spiffe-helper@",
+          "ghcr.io/spiffe/spire-server@",
+          "ghcr.io/spiffe/spire-agent@",
+          "ghcr.io/spiffe/spire-controller-manager@",
+          "ghcr.io/spiffe/spiffe-csi-driver@"
+        ]
+    - name: podSpec
+      expression: >-
+        object.kind == "Pod"
+          ? object.spec
+          : (object.kind == "CronJob"
+              ? object.spec.jobTemplate.spec.template.spec
+              : (object.kind in ["Sandbox", "SandboxTemplate"]
+                  ? object.spec.podTemplate.spec
+                  : (has(object.spec.template) ? object.spec.template.spec : dyn(null))))
+    - name: allImages
+      expression: >-
+        variables.podSpec != null
+          ? variables.podSpec.?containers.orValue([]).map(c, c.image)
+            + variables.podSpec.?initContainers.orValue([]).map(c, c.image)
+            + variables.podSpec.?ephemeralContainers.orValue([]).map(c, c.image)
+            + variables.podSpec.?volumes.orValue([]).filter(v, has(v.image) && has(v.image.reference)).map(v, v.image.reference)
+          : object.?ephemeralContainers.orValue([]).map(c, c.image)
+  validations:
+    - expression: >-
+        variables.allImages.all(img, !img.matches(":latest($|@)"))
+      message: "Container images must not use the mutable :latest tag."
+    - expression: >-
+        variables.allImages.all(img, img.matches("^[^\\s@]+@sha256:[0-9a-f]{64}$"))
+      messageExpression: >-
+        "All container images (containers, initContainers, ephemeralContainers) must be pinned to an immutable @sha256:<64-hex> digest. Found: " + variables.allImages.filter(img, !img.matches("^[^\\s@]+@sha256:[0-9a-f]{64}$")).join(", ")
+    - expression: >-
+        variables.allImages.all(img, variables.approvedPrefixes.exists(prefix, img.startsWith(prefix)))
+      messageExpression: >-
+        "All container images must originate from an approved registry prefix. Disallowed: " + variables.allImages.filter(img, !variables.approvedPrefixes.exists(prefix, img.startsWith(prefix))).join(", ")

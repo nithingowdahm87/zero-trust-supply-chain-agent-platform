@@ -1,0 +1,144 @@
+# Least-privilege RBAC for SPIRE signer controller and Incident Automation (T-12, T-14).
+#
+# CRITICAL INVARIANTS:
+# 1. `podcertificaterequests/status` (`update`, `patch`), `certificates.k8s.io/signers`
+#    (`sign`, `attest`), and `clustertrustbundles` writes are restricted SOLELY
+#    to `spire-system/spire-controller-manager`.
+# 2. Zero wildcard (`*`) apiGroups, resources, or verbs.
+# 3. `agent-sandboxes` workloads receive zero access to `certificates.k8s.io`.
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: spire-controller-manager
+  namespace: spire-system
+  labels:
+    app.kubernetes.io/part-of: zero-trust-agent-platform
+    app.kubernetes.io/component: workload-identity
+automountServiceAccountToken: false
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: spire-podcertificate-signer
+  labels:
+    app.kubernetes.io/part-of: zero-trust-agent-platform
+    app.kubernetes.io/component: workload-identity
+rules:
+  - apiGroups: ["certificates.k8s.io"]
+    resources: ["podcertificaterequests"]
+    verbs: ["get", "list", "watch"]
+  - apiGroups: ["certificates.k8s.io"]
+    resources: ["podcertificaterequests/status"]
+    verbs: ["update", "patch"]
+  - apiGroups: ["certificates.k8s.io"]
+    resources: ["signers"]
+    resourceNames:
+      - "spiffe.zero-trust.agent.internal/workload-mtls"
+    verbs: ["sign", "attest"]
+  - apiGroups: ["certificates.k8s.io"]
+    resources: ["clustertrustbundles"]
+    verbs: ["get", "list", "watch", "create", "update", "patch"]
+  - apiGroups: [""]
+    resources: ["pods", "namespaces", "serviceaccounts"]
+    verbs: ["get", "list", "watch"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  name: spire-podcertificate-signer-binding
+  labels:
+    app.kubernetes.io/part-of: zero-trust-agent-platform
+    app.kubernetes.io/component: workload-identity
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: spire-podcertificate-signer
+subjects:
+  - kind: ServiceAccount
+    name: spire-controller-manager
+    namespace: spire-system
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: incident-automation
+  namespace: platform-system
+  labels:
+    app.kubernetes.io/part-of: zero-trust-agent-platform
+    app.kubernetes.io/component: incident-automation
+automountServiceAccountToken: false
+---
+# Scoped exclusively to updating the single revocation denylist ConfigMap (T-08, T-14).
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: spiffe-revocation-denylist-writer
+  namespace: platform-system
+  labels:
+    app.kubernetes.io/part-of: zero-trust-agent-platform
+    app.kubernetes.io/component: incident-automation
+rules:
+  - apiGroups: [""]
+    resources: ["configmaps"]
+    resourceNames:
+      - "spiffe-revocation-denylist"
+    verbs: ["get", "update", "patch"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: spiffe-revocation-denylist-writer-binding
+  namespace: platform-system
+  labels:
+    app.kubernetes.io/part-of: zero-trust-agent-platform
+    app.kubernetes.io/component: incident-automation
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: spiffe-revocation-denylist-writer
+subjects:
+  - kind: ServiceAccount
+    name: incident-automation
+    namespace: platform-system
+---
+# Least-privilege kill-switch Role in `agent-sandboxes` aligned with
+# `platform/falco/runbooks/kill-switch-runbook.md` (T+<=2s quarantine label
+# patch and T+<=5s claim / PodCertificateRequest teardown). Zero wildcards.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: incident-automation-kill-switch
+  namespace: agent-sandboxes
+  labels:
+    app.kubernetes.io/part-of: zero-trust-agent-platform
+    app.kubernetes.io/component: incident-automation
+rules:
+  - apiGroups: [""]
+    resources: ["pods"]
+    verbs: ["get", "patch"]
+  - apiGroups: ["agents.x-k8s.io"]
+    resources: ["sandboxes"]
+    verbs: ["get", "patch"]
+  - apiGroups: ["certificates.k8s.io"]
+    resources: ["podcertificaterequests"]
+    verbs: ["get", "list", "delete"]
+  - apiGroups: ["extensions.agents.x-k8s.io"]
+    resources: ["sandboxclaims"]
+    verbs: ["get", "list", "delete"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: incident-automation-kill-switch-binding
+  namespace: agent-sandboxes
+  labels:
+    app.kubernetes.io/part-of: zero-trust-agent-platform
+    app.kubernetes.io/component: incident-automation
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: incident-automation-kill-switch
+subjects:
+  - kind: ServiceAccount
+    name: incident-automation
+    namespace: platform-system

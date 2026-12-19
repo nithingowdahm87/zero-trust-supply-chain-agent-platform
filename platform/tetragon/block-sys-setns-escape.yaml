@@ -1,0 +1,116 @@
+# Grounded against Tetragon cilium.io/v1alpha1 TracingPolicyNamespaced CRD
+# (https://tetragon.io/docs/use-cases/process-lifecycle/namespace-access/).
+#
+# Primary Sigkill enforcement for runc control-plane / orchestrator workloads
+# in `platform-system`.
+#
+# CRITICAL LAYERING NOTE (PID 1 & seccomp):
+# Do NOT rely solely on `matchPIDs: NotIn [0, 1]` to block in-process PID 1
+# `syscall(SYS_SETNS)` or `syscall(SYS_UNSHARE)` calls! Single-process
+# containers executing setns/unshare directly from PID 1 bypass the NotIn [0, 1]
+# filter. This policy MUST be paired with:
+#   1. runAsNonRoot: true (UID/GID 65532)
+#   2. capabilities.drop: ["ALL"] (zero CAP_SYS_ADMIN / CAP_SYS_PTRACE / CAP_BPF)
+#   3. seccompProfile.type: RuntimeDefault
+#   4. Pod Security Standards `restricted` (v1.35)
+#
+# NOTE: For `agent-sandboxes` (runsc / gVisor), see
+# `monitor-agent-sandbox-syscalls.yaml` which baselines host-side runsc
+# Sentry/Gofer syscalls in `Post` mode prior to flipping to `Sigkill`.
+apiVersion: cilium.io/v1alpha1
+kind: TracingPolicyNamespaced
+metadata:
+  name: block-sys-setns-escape
+  namespace: platform-system
+  labels:
+    app.kubernetes.io/part-of: zero-trust-agent-platform
+    app.kubernetes.io/component: runtime-enforcement
+    security.platform.io/enforcement: sigkill
+  annotations:
+    security.platform.io/threat-ids: "T-07"
+    security.platform.io/pid1-caveat: >-
+      matchPIDs NotIn [0, 1] avoids killing container init helpers but does not
+      catch direct in-process PID 1 syscall(SYS_SETNS); enforce non-root 65532,
+      no CAP_SYS_ADMIN, and seccompProfile RuntimeDefault alongside this policy.
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/part-of: zero-trust-agent-platform
+  kprobes:
+    - call: "sys_setns"
+      syscall: true
+      args:
+        - index: 0
+          type: "int"
+          label: "fd"
+        - index: 1
+          type: "int"
+          label: "nstype"
+      selectors:
+        - matchPIDs:
+            - operator: NotIn
+              followForks: true
+              isNamespacePID: true
+              values:
+                - 0
+                - 1
+          matchActions:
+            - action: Sigkill
+    - call: "sys_unshare"
+      syscall: true
+      args:
+        - index: 0
+          type: "int"
+          label: "flags"
+      selectors:
+        - matchPIDs:
+            - operator: NotIn
+              followForks: true
+              isNamespacePID: true
+              values:
+                - 0
+                - 1
+          matchActions:
+            - action: Sigkill
+    - call: "sys_ptrace"
+      syscall: true
+      args:
+        - index: 0
+          type: "int"
+          label: "request"
+        - index: 1
+          type: "int"
+          label: "pid"
+      selectors:
+        - matchActions:
+            - action: Sigkill
+    - call: "sys_bpf"
+      syscall: true
+      args:
+        - index: 0
+          type: "int"
+          label: "cmd"
+      selectors:
+        - matchActions:
+            - action: Sigkill
+    - call: "sys_init_module"
+      syscall: true
+      args:
+        - index: 1
+          type: "int"
+          label: "len"
+      selectors:
+        - matchActions:
+            - action: Sigkill
+    - call: "sys_finit_module"
+      syscall: true
+      args:
+        - index: 0
+          type: "int"
+          label: "fd"
+        - index: 2
+          type: "int"
+          label: "flags"
+      selectors:
+        - matchActions:
+            - action: Sigkill

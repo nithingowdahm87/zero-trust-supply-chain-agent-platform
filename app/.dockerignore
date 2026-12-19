@@ -1,0 +1,11 @@
+.git
+.gitignore
+**/*.md
+*_test.go
+bin/
+dist/
+coverage.out
+*.pem
+*.key
+.env
+.env.*

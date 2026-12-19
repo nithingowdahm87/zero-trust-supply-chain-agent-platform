@@ -1,0 +1,141 @@
+name: Promote Verified Image Digest
+
+on:
+  workflow_dispatch:
+    inputs:
+      image_digest:
+        description: "Immutable image digest to promote (sha256:<64 hex chars>)"
+        required: true
+        type: string
+      target_registry:
+        description: "Optional target registry repository (e.g., registry.example.internal/zero-trust-agent) for OCI 1.1 referrer-preserving mirror"
+        required: false
+        default: ""
+        type: string
+
+permissions: {}
+
+concurrency:
+  group: promote-digest-production
+  cancel-in-progress: false
+
+env:
+  SOURCE_REPO: docker.io/YOUR_DOCKERHUB_USER/zero-trust-agent
+  EXPECTED_REPO: nithingowdahm87/zero-trust-supply-chain-agent-platform
+  EXPECTED_WORKFLOW: nithingowdahm87/zero-trust-supply-chain-agent-platform/.github/workflows/build-sign-attest.yml
+  EXPECTED_IDENTITY: https://github.com/nithingowdahm87/zero-trust-supply-chain-agent-platform/.github/workflows/build-sign-attest.yml@refs/heads/main
+  EXPECTED_ISSUER: https://token.actions.githubusercontent.com
+  COSIGN_VERSION: v3.1.7
+  ORAS_VERSION: "1.5.0"
+  ORAS_SHA256: "a3f9600ede822fa0eacc1160cb27243c1253f62cf2ddada7bebe203c551e6bb6"
+
+jobs:
+  verify-and-promote:
+    name: Re-verify Signature, Provenance & Promote Digest
+    if: github.ref == 'refs/heads/main'
+    environment: production
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      attestations: read # verify GitHub Artifact Attestations via gh attestation verify
+    steps:
+      - name: Validate digest and target registry inputs
+        id: validate
+        shell: bash
+        env:
+          INPUT_DIGEST: ${{ inputs.image_digest }}
+          INPUT_TARGET: ${{ inputs.target_registry }}
+        run: |
+          set -euo pipefail
+          if [[ ! "$INPUT_DIGEST" =~ ^sha256:[0-9a-f]{64}$ ]]; then
+            echo "ERROR: image_digest must match ^sha256:[0-9a-f]{64}$"
+            exit 1
+          fi
+          if [[ -n "$INPUT_TARGET" ]]; then
+            if [[ "$INPUT_TARGET" =~ [:[:space:]] ]]; then
+              echo "ERROR: target_registry must be a tagless registry/repository path without whitespace"
+              exit 1
+            fi
+            if [[ ! "$INPUT_TARGET" =~ ^[a-z0-9.-]+/[a-z0-9._/-]+$ ]]; then
+              echo "ERROR: target_registry contains invalid characters"
+              exit 1
+            fi
+          fi
+          echo "source_ref=${SOURCE_REPO}@${INPUT_DIGEST}" >> "$GITHUB_OUTPUT"
+
+      - name: Log in to Docker Hub
+        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: docker.io
+          username: ${{ secrets.DOCKERHUB_USERNAME }}
+          password: ${{ secrets.DOCKERHUB_TOKEN }}
+
+      - name: Install Cosign v3
+        uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
+        with:
+          cosign-release: ${{ env.COSIGN_VERSION }}
+
+      - name: Verify Cosign v3 keyless OIDC signature
+        shell: bash
+        env:
+          IMAGE_REF: ${{ steps.validate.outputs.source_ref }}
+        run: |
+          set -euo pipefail
+          cosign verify \
+            --certificate-identity "$EXPECTED_IDENTITY" \
+            --certificate-oidc-issuer "$EXPECTED_ISSUER" \
+            "$IMAGE_REF"
+
+      - name: Verify GitHub Artifact Attestation (SLSA provenance)
+        shell: bash
+        env:
+          IMAGE_REF: ${{ steps.validate.outputs.source_ref }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh attestation verify "oci://${IMAGE_REF}" \
+            --repo "$EXPECTED_REPO" \
+            --signer-workflow "$EXPECTED_WORKFLOW" \
+            --source-ref refs/heads/main
+
+      - name: Mirror image and OCI 1.1 referrers via oras copy --recursive
+        if: inputs.target_registry != ''
+        shell: bash
+        env:
+          IMAGE_DIGEST: ${{ inputs.image_digest }}
+          TARGET_REGISTRY: ${{ inputs.target_registry }}
+          SOURCE_REF: ${{ steps.validate.outputs.source_ref }}
+        run: |
+          set -euo pipefail
+          # Standard docker pull/push strips OCI 1.1 Sigstore/attestation referrers.
+          # Always mirror with oras copy --recursive (or crane copy) after confirming
+          # target registry authentication and OCI 1.1 referrer support in the target registry.
+          archive="oras_${ORAS_VERSION}_linux_amd64.tar.gz"
+          curl -fsSL --retry 3 \
+            "https://github.com/oras-project/oras/releases/download/v${ORAS_VERSION}/${archive}" \
+            -o "/tmp/${archive}"
+          echo "${ORAS_SHA256}  /tmp/${archive}" | sha256sum -c -
+          tar -xzf "/tmp/${archive}" -C /usr/local/bin oras
+          rm -f "/tmp/${archive}"
+          oras version
+          echo "Dry-run target mirror reference: ${TARGET_REGISTRY}@${IMAGE_DIGEST}"
+          echo "Configure target registry authentication before uncommenting live mirror:"
+          echo "  oras copy --recursive \"${SOURCE_REF}\" \"${TARGET_REGISTRY}@${IMAGE_DIGEST}\""
+
+      - name: Write promotion summary
+        shell: bash
+        env:
+          SOURCE_REF: ${{ steps.validate.outputs.source_ref }}
+          TARGET_REGISTRY: ${{ inputs.target_registry }}
+        run: |
+          set -euo pipefail
+          {
+            echo "### Verified Image Promotion"
+            echo "- **Source digest:** \`${SOURCE_REF}\`"
+            echo "- **Cosign v3 keyless identity:** \`${EXPECTED_IDENTITY}\`"
+            echo "- **SLSA attestation workflow:** \`${EXPECTED_WORKFLOW}\`"
+            if [[ -n "$TARGET_REGISTRY" ]]; then
+              echo "- **Mirror target (dry-run):** \`${TARGET_REGISTRY}\`"
+            fi
+          } >> "$GITHUB_STEP_SUMMARY"

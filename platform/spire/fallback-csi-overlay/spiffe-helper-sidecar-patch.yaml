@@ -1,0 +1,129 @@
+# Fallback CSI overlay resources: `spiffe-helper` HCL config + hardened sidecar
+# PodTemplate referencing `csi.spiffe.io` ephemeral volume and writing split PEM
+# files to `/var/run/identity/` (`TLS_CERT_FILE`, `TLS_KEY_FILE`, `TLS_CLIENT_CA_FILE`).
+#
+# Image Pinning (verified live from ghcr.io/v2/spiffe/spiffe-helper/manifests/0.12.1):
+#   ghcr.io/spiffe/spiffe-helper@sha256:49a7b1aca5b497bb4c1ca1ed1f15397bdf9c9cafb8036df4b963b566bd234f7f
+#   (multi-arch OCI index for v0.12.1:
+#     linux/amd64 sha256:3638a20f345bc78f22736fc1dbc6f34c0dba1430ac957e1f0188d718957af256
+#     linux/arm64 sha256:4b614c5eed7ee6f67fb808666a99841b185c07b460e91a5b062f13a29863de4c)
+#
+# Note on gVisor (`runsc`) compatibility: Verify CSI Unix domain socket bind
+# propagation through Gofer/Sentry on target EKS v1.35 AL2023 nodes before
+# production rollout (see ADR-0001).
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: spiffe-helper-config
+  namespace: agent-sandboxes
+  labels:
+    app.kubernetes.io/part-of: zero-trust-agent-platform
+    app.kubernetes.io/component: workload-identity
+data:
+  helper.conf: |
+    agent_address = "/spiffe-workload-api/spire-agent.sock"
+    cert_dir = "/var/run/identity"
+    svid_file_name = "tls.crt"
+    svid_key_file_name = "tls.key"
+    svid_bundle_file_name = "trust-bundle.pem"
+    cert_file_mode = 0440
+    key_file_mode = 0440
+    include_federated_domains = false
+    omit_expired = true
+    daemon_mode = true
+    health_checks {
+      listener_enabled = true
+      bind_port = 8081
+    }
+---
+# Reference PodTemplate patch illustrating how to wire `spiffe-helper` into
+# Track 3 `SandboxTemplate` (or orchestrator/gateway Deployments) when
+# `PodCertificateRequest` is unavailable.
+apiVersion: v1
+kind: PodTemplate
+metadata:
+  name: spiffe-helper-sidecar-template
+  namespace: agent-sandboxes
+  labels:
+    app.kubernetes.io/part-of: zero-trust-agent-platform
+    app.kubernetes.io/component: workload-identity
+    security.platform.io/identity-mode: csi-fallback
+template:
+  metadata:
+    labels:
+      app.kubernetes.io/part-of: zero-trust-agent-platform
+      app.kubernetes.io/component: ai-agent-sandbox
+  spec:
+    runtimeClassName: gvisor
+    automountServiceAccountToken: false
+    securityContext:
+      runAsNonRoot: true
+      runAsUser: 65532
+      runAsGroup: 65532
+      fsGroup: 65532
+      seccompProfile:
+        type: RuntimeDefault
+    containers:
+      # Application container env contract when using the CSI + spiffe-helper
+      # fallback (split PEM files rendered by `spiffe-helper` into /var/run/identity/).
+      # Replace image digest with the attested Track 1/2 app image when patching
+      # Track 3 `SandboxTemplate`.
+      #   - name: agent
+      #     env:
+      #       - name: TLS_CERT_FILE
+      #         value: /var/run/identity/tls.crt
+      #       - name: TLS_KEY_FILE
+      #         value: /var/run/identity/tls.key
+      #       - name: TLS_CLIENT_CA_FILE
+      #         value: /var/run/identity/trust-bundle.pem
+      #     volumeMounts:
+      #       - name: workload-identity
+      #         mountPath: /var/run/identity
+      #         readOnly: true
+      - name: spiffe-helper
+        image: ghcr.io/spiffe/spiffe-helper@sha256:49a7b1aca5b497bb4c1ca1ed1f15397bdf9c9cafb8036df4b963b566bd234f7f
+        imagePullPolicy: IfNotPresent
+        args:
+          - "-config"
+          - "/etc/spiffe-helper/helper.conf"
+        securityContext:
+          allowPrivilegeEscalation: false
+          readOnlyRootFilesystem: true
+          runAsNonRoot: true
+          runAsUser: 65532
+          runAsGroup: 65532
+          capabilities:
+            drop:
+              - ALL
+          seccompProfile:
+            type: RuntimeDefault
+        resources:
+          requests:
+            cpu: 20m
+            memory: 32Mi
+          limits:
+            cpu: 100m
+            memory: 64Mi
+        volumeMounts:
+          - name: spiffe-helper-config
+            mountPath: /etc/spiffe-helper
+            readOnly: true
+          - name: spiffe-workload-api
+            mountPath: /spiffe-workload-api
+            readOnly: true
+          - name: workload-identity
+            mountPath: /var/run/identity
+            readOnly: false
+    volumes:
+      - name: spiffe-helper-config
+        configMap:
+          name: spiffe-helper-config
+          defaultMode: 0440
+      - name: spiffe-workload-api
+        csi:
+          driver: "csi.spiffe.io"
+          readOnly: true
+      - name: workload-identity
+        emptyDir:
+          medium: Memory
+          sizeLimit: 8Mi

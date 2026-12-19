@@ -2,7 +2,7 @@
 **/.terraform/
 *.tfstate
 *.tfstate.*
-.terraform.lock.hcl
+# Commit .terraform.lock.hcl for reproducible provider pins
 crash.log
 crash.*.log
 *.tfvars

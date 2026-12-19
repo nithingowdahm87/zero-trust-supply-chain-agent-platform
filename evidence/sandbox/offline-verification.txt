@@ -1,0 +1,115 @@
+# Track 3 (Sandbox Platform) Offline Verification
+Timestamp: 2026-12-19T17:02:48Z
+Repo root: /home/nithi/zero-trust-supply-chain-agent-platform
+
+
+=== [trivy-platform-agent-sandbox] trivy config --severity HIGH,CRITICAL --exit-code 1 platform/agent-sandbox ===
+2026-12-19T17:02:49Z	INFO	[misconfig] Misconfiguration scanning is enabled
+2026-12-19T17:02:49Z	INFO	[checks-client] Using existing checks from cache	path="/home/nithi/.cache/trivy/policy/content"
+2026-12-19T17:02:50Z	INFO	Detected config files	num=6
+
+Report Summary
+
+┌────────────────────────────┬────────────┬───────────────────┐
+│           Target           │    Type    │ Misconfigurations │
+├────────────────────────────┼────────────┼───────────────────┤
+│ namespace.yaml             │ kubernetes │         0         │
+├────────────────────────────┼────────────┼───────────────────┤
+│ resourcequota.yaml         │ kubernetes │         0         │
+├────────────────────────────┼────────────┼───────────────────┤
+│ runtimeclass-gvisor.yaml   │ kubernetes │         0         │
+├────────────────────────────┼────────────┼───────────────────┤
+│ sandbox-claim-example.yaml │ kubernetes │         0         │
+├────────────────────────────┼────────────┼───────────────────┤
+│ sandbox-template.yaml      │ kubernetes │         0         │
+├────────────────────────────┼────────────┼───────────────────┤
+│ sandbox-warm-pool.yaml     │ kubernetes │         0         │
+└────────────────────────────┴────────────┴───────────────────┘
+Legend:
+- '-': Not scanned
+- '0': Clean (no security findings detected)
+
+--> PASS (exit 0)
+
+=== [trivy-platform-cilium] trivy config --severity HIGH,CRITICAL --exit-code 1 platform/cilium ===
+2026-12-19T17:02:50Z	INFO	[misconfig] Misconfiguration scanning is enabled
+2026-12-19T17:02:50Z	INFO	[checks-client] Using existing checks from cache	path="/home/nithi/.cache/trivy/policy/content"
+2026-12-19T17:02:50Z	INFO	Detected config files	num=4
+
+Report Summary
+
+┌─────────────────────────────────┬────────────┬───────────────────┐
+│             Target              │    Type    │ Misconfigurations │
+├─────────────────────────────────┼────────────┼───────────────────┤
+│ agent-egress-allowlist.yaml     │ kubernetes │         0         │
+├─────────────────────────────────┼────────────┼───────────────────┤
+│ default-deny-all.yaml           │ kubernetes │         0         │
+├─────────────────────────────────┼────────────┼───────────────────┤
+│ orchestrator-mtls-contract.yaml │ kubernetes │         0         │
+├─────────────────────────────────┼────────────┼───────────────────┤
+│ quarantine-network-policy.yaml  │ kubernetes │         0         │
+└─────────────────────────────────┴────────────┴───────────────────┘
+Legend:
+- '-': Not scanned
+- '0': Clean (no security findings detected)
+
+--> PASS (exit 0)
+
+=== [trivy-platform-local-kind] trivy config --severity HIGH,CRITICAL --exit-code 1 platform/local-kind ===
+2026-12-19T17:02:51Z	INFO	[misconfig] Misconfiguration scanning is enabled
+2026-12-19T17:02:51Z	INFO	[checks-client] Using existing checks from cache	path="/home/nithi/.cache/trivy/policy/content"
+2026-12-19T17:02:51Z	INFO	Detected config files	num=0
+2026-12-19T17:02:51Z	WARN	[report] Supported files for scanner(s) not found.	scanners=[misconfig]
+
+Report Summary
+
+┌────────┬──────┬───────────────────┐
+│ Target │ Type │ Misconfigurations │
+├────────┼──────┼───────────────────┤
+│   -    │  -   │         -         │
+└────────┴──────┴───────────────────┘
+Legend:
+- '-': Not scanned
+- '0': Clean (no security findings detected)
+
+--> PASS (exit 0)
+
+=== [kustomize-agent-sandbox] kubectl kustomize platform/agent-sandbox >/dev/null ===
+--> PASS (exit 0)
+
+=== [kustomize-cilium] kubectl kustomize platform/cilium >/dev/null ===
+--> PASS (exit 0)
+
+=== [kubectl-dry-run] kubectl apply --dry-run=client --validate=false ===
+SKIPPED (no reachable Kubernetes API server for kubectl API discovery; offline kustomize render PASS)
+
+=== [helm-cilium] helm template oci://quay.io/cilium/charts/cilium --version 1.20.5 ===
+--> PASS (exit 0; confirmed enable-l7-proxy, kube-proxy-replacement, ipam=kubernetes, tofqdns-dns-reject-response-code=refused)
+
+=== [grep-guardrails] ! grep -rnE --exclude='*.md' ':latest\b|aws_iam_access_key|hostPath|privileged: true|allowPrivilegeEscalation: true' platform/agent-sandbox platform/cilium platform/local-kind ===
+--> PASS (exit 0)
+
+=== [grep-cilium-fqdn] ! grep -rnE 'matchPattern:[[:space:]]*"\*"' platform/cilium ===
+--> PASS (exit 0)
+
+=== [grep-cilium-quarantine] grep -q 'egressDeny:' platform/cilium/quarantine-network-policy.yaml && grep -q 'ingressDeny:' platform/cilium/quarantine-network-policy.yaml ===
+--> PASS (exit 0)
+
+## Summary
+
+| Check | Exact Command | Exit Code | Status | Notes |
+| :--- | :--- | :--- | :--- | :--- |
+| `trivy-platform-agent-sandbox` | `trivy config --severity HIGH,CRITICAL --exit-code 1 platform/agent-sandbox` | `0` | **PASS** | Passed cleanly |
+| `trivy-platform-cilium` | `trivy config --severity HIGH,CRITICAL --exit-code 1 platform/cilium` | `0` | **PASS** | Passed cleanly |
+| `trivy-platform-local-kind` | `trivy config --severity HIGH,CRITICAL --exit-code 1 platform/local-kind` | `0` | **PASS** | Passed cleanly |
+| `kustomize-agent-sandbox` | `kubectl kustomize platform/agent-sandbox >/dev/null` | `0` | **PASS** | Passed cleanly |
+| `kustomize-cilium` | `kubectl kustomize platform/cilium >/dev/null` | `0` | **PASS** | Passed cleanly |
+| `kubectl-agent-sandbox` | `kubectl apply --dry-run=client --validate=false -k platform/agent-sandbox` | `N/A` | **SKIPPED** | No reachable K8s API server; offline kubectl kustomize passed |
+| `kubectl-cilium` | `kubectl apply --dry-run=client --validate=false -k platform/cilium` | `N/A` | **SKIPPED** | No reachable K8s API server; offline kubectl kustomize passed |
+| `helm-cilium` | `helm template cilium oci://quay.io/cilium/charts/cilium --version 1.20.5 -n kube-system -f platform/local-kind/cilium-kind-values.yaml` | `0` | **PASS** | Confirmed l7Proxy, kubeProxyReplacement, ipam=kubernetes, refused |
+| `grep-guardrails` | `! grep -rnE --exclude='*.md' ':latest\b|aws_iam_access_key|hostPath|privileged: true|allowPrivilegeEscalation: true' platform/agent-sandbox platform/cilium platform/local-kind` | `0` | **PASS** | Passed cleanly |
+| `grep-cilium-fqdn` | `! grep -rnE 'matchPattern:[[:space:]]*"\*"' platform/cilium` | `0` | **PASS** | Passed cleanly |
+| `grep-cilium-quarantine` | `grep -q 'egressDeny:' platform/cilium/quarantine-network-policy.yaml && grep -q 'ingressDeny:' platform/cilium/quarantine-network-policy.yaml` | `0` | **PASS** | Passed cleanly |
+
+Total failures: 0
+Total skipped: 2

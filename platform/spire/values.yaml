@@ -1,0 +1,114 @@
+# Hardened Helm values for SPIRE Server, Agent (`k8s_psat`), and Controller Manager.
+# Grounded against spiffe/spire k8s_psat plugin documentation and
+# spiffe/spire-controller-manager ClusterSPIFFEID CRD (v1alpha1).
+#
+# Trust Domain: spiffe://zero-trust.agent.internal
+# Signer Name:  spiffe.zero-trust.agent.internal/workload-mtls
+#
+# EKS v1.35 NOTE:
+# Primary workload delivery uses K8s v1.35 PodCertificateRequest
+# (certificates.k8s.io/v1beta1, ED25519, >= 3600s API minimum TTL).
+# If the managed EKS control plane does not enable the PodCertificateRequest
+# feature gate, deploy `platform/spire/fallback-csi-overlay/` (spiffe-csi-driver
+# + hardened spiffe-helper sidecar rendering split PEM files).
+
+global:
+  spire:
+    trustDomain: "zero-trust.agent.internal"
+    clusterName: "zero-trust-platform"
+    caSubject:
+      country: "US"
+      organization: "Zero-Trust Agent Platform"
+      commonName: "zero-trust.agent.internal"
+
+spire-server:
+  enabled: true
+  replicaCount: 1
+  # Aligned with K8s v1.35 PodCertificateRequest minimum lifetime (3600s = 1h).
+  # When operating in fallback-csi-overlay mode, operators may lower default_x509_svid_ttl
+  # (e.g., to "15m") to shrink the SVID revocation window further.
+  caTTL: "24h"
+  defaultX509SVIDTTL: "1h"
+  nodeAttestor:
+    k8sPSAT:
+      enabled: true
+      audience:
+        - "spire-server"
+      clusters:
+        zero-trust-platform:
+          serviceAccountAllowList:
+            - "spire-system:spire-agent"
+          allowedPodLabelKeys:
+            - "app.kubernetes.io/part-of"
+            - "app.kubernetes.io/component"
+            - "security.platform.io/quarantine"
+          allowedNodeLabelKeys:
+            - "sandbox.zero-trust.io/runtime"
+  controllerManager:
+    enabled: true
+    className: "zero-trust-spire"
+    identities:
+      clusterSPIFFEIDs:
+        # Disable chart default catch-all ClusterSPIFFEID; managed declaratively
+        # via platform/spire/cluster-spiffe-ids.yaml with quarantine exclusion.
+        default:
+          enabled: false
+    # PodCertificateRequest / ClusterTrustBundle signer integration (K8s v1.35 beta).
+    podCertificateSignerName: "spiffe.zero-trust.agent.internal/workload-mtls"
+  podSecurityContext:
+    runAsNonRoot: true
+    runAsUser: 65532
+    runAsGroup: 65532
+    fsGroup: 65532
+    seccompProfile:
+      type: RuntimeDefault
+  securityContext:
+    allowPrivilegeEscalation: false
+    readOnlyRootFilesystem: true
+    runAsNonRoot: true
+    runAsUser: 65532
+    capabilities:
+      drop:
+        - ALL
+  resources:
+    requests:
+      cpu: 100m
+      memory: 256Mi
+    limits:
+      cpu: 500m
+      memory: 512Mi
+
+spire-agent:
+  enabled: true
+  # Tolerate tainted gvisor-sandbox nodes so fallback CSI driver and node attestation operate.
+  tolerations:
+    - key: "sandbox.zero-trust.io/runtime"
+      operator: "Equal"
+      value: "gvisor"
+      effect: "NoSchedule"
+  nodeAttestor:
+    k8sPSAT:
+      enabled: true
+  workloadAttestors:
+    k8s:
+      enabled: true
+      # Never disable kubelet TLS verification in production.
+      skipKubeletVerification: false
+  resources:
+    requests:
+      cpu: 50m
+      memory: 128Mi
+    limits:
+      cpu: 250m
+      memory: 256Mi
+  securityContext:
+    allowPrivilegeEscalation: false
+    readOnlyRootFilesystem: true
+    capabilities:
+      drop:
+        - ALL
+
+# Enabled only when activating fallback-csi-overlay on clusters without
+# certificates.k8s.io/v1beta1 PodCertificateRequest support.
+spiffe-csi-driver:
+  enabled: false

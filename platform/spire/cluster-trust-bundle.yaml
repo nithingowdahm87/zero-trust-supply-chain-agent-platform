@@ -1,0 +1,35 @@
+# Grounded against Kubernetes v1.35 certificates.k8s.io/v1beta1 ClusterTrustBundle
+# (GA as v1 in v1.37).
+#
+# Naming rule enforced by kube-apiserver:
+# For a signer-linked ClusterTrustBundle, metadata.name MUST start with
+# spec.signerName with '/' replaced by ':' followed by ':'.
+#   signerName: spiffe.zero-trust.agent.internal/workload-mtls
+#   name:       spiffe.zero-trust.agent.internal:workload-mtls:primary
+#
+# Authorization: Only `spire-system/spire-controller-manager` holds the `attest`
+# verb on signers/spiffe.zero-trust.agent.internal/workload-mtls (see rbac.yaml).
+#
+# PLACEHOLDER NOTICE: Do NOT commit a static root CA certificate or private key
+# to git. In live deployment, `spire-controller-manager` populates and rotates
+# `spec.trustBundle` automatically with the active SPIRE Trust Domain root CA PEM.
+apiVersion: certificates.k8s.io/v1beta1
+kind: ClusterTrustBundle
+metadata:
+  name: spiffe.zero-trust.agent.internal:workload-mtls:primary
+  labels:
+    app.kubernetes.io/part-of: zero-trust-agent-platform
+    app.kubernetes.io/component: workload-identity
+    spiffe.io/trust-domain: zero-trust.agent.internal
+  annotations:
+    security.platform.io/managed-by: spire-controller-manager
+    security.platform.io/placeholder: >-
+      Replace spec.trustBundle dynamically via spire-controller-manager on live
+      EKS v1.35 clusters (requires PodCertificateRequest=true feature gate).
+spec:
+  signerName: spiffe.zero-trust.agent.internal/workload-mtls
+  trustBundle: |
+    # CONTROLLER_MANAGED_ROOT_CA_BUNDLE_PLACEHOLDER
+    # Populated dynamically by spire-controller-manager at runtime.
+    # Must contain ONLY public X.509 CA certificate PEM blocks (CA:TRUE).
+    # NEVER place private keys in ClusterTrustBundle.

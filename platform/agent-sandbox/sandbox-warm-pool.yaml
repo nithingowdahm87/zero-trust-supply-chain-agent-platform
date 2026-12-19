@@ -1,0 +1,14 @@
+# Grounded against kubernetes-sigs/agent-sandbox extensions.agents.x-k8s.io/v1beta1.
+# Note: YAML filename matches repo convention (`sandbox-warm-pool.yaml`).
+apiVersion: extensions.agents.x-k8s.io/v1beta1
+kind: SandboxWarmPool
+metadata:
+  name: ai-agent-warm-pool
+  namespace: agent-sandboxes
+  labels:
+    app.kubernetes.io/part-of: zero-trust-agent-platform
+    app.kubernetes.io/component: ai-agent-sandbox
+spec:
+  replicas: 2
+  sandboxTemplateRef:
+    name: ai-agent-sandbox-template

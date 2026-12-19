@@ -1,0 +1,100 @@
+# Grounded against Tetragon cilium.io/v1alpha1 TracingPolicyNamespaced CRD.
+#
+# Baselining policy (`Post`) for host-side syscalls attributed to `runsc`
+# Sentry/Gofer processes serving pods in the `agent-sandboxes` namespace.
+#
+# WHY `Post` (NOT `Sigkill`) INITIALLY:
+# 1. `runsc` (gVisor) legitimately invokes namespace/setup syscalls (e.g.,
+#    `unshare`, `setns`, `ptrace` depending on platform — `systrap` vs `ptrace`)
+#    during sandbox initialization. Applying `Sigkill` blindly kills healthy
+#    sandboxes on startup or warm-pool churn.
+# 2. Tetragon host kprobes observe the `runsc` host process, NOT guest syscalls
+#    emulated inside gVisor's userspace Sentry kernel. Pair this policy with
+#    gVisor `seccheck` (`platform/falco/seccheck/pod-init-config.json`) for
+#    inner-sandbox visibility.
+# 3. After baselining `runsc` syscalls on EKS v1.35 AL2023 (`platform = "systrap"`),
+#    promote unexpected post-boot invocations (e.g., `sys_bpf`, `sys_init_module`,
+#    `sys_finit_module`, unexpected `sys_setns`) from `Post` to `Sigkill`.
+apiVersion: cilium.io/v1alpha1
+kind: TracingPolicyNamespaced
+metadata:
+  name: monitor-agent-sandbox-syscalls
+  namespace: agent-sandboxes
+  labels:
+    app.kubernetes.io/part-of: zero-trust-agent-platform
+    app.kubernetes.io/component: ai-agent-sandbox
+    security.platform.io/enforcement: baseline-post
+  annotations:
+    security.platform.io/threat-ids: "T-07,T-11"
+    security.platform.io/promotion-gate: >-
+      Baseline host runsc systrap startup and steady-state syscalls for 7 days
+      before flipping unexpected calls from Post to Sigkill.
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/part-of: zero-trust-agent-platform
+      app.kubernetes.io/component: ai-agent-sandbox
+  kprobes:
+    - call: "sys_setns"
+      syscall: true
+      args:
+        - index: 0
+          type: "int"
+          label: "fd"
+        - index: 1
+          type: "int"
+          label: "nstype"
+      selectors:
+        - matchActions:
+            - action: Post
+    - call: "sys_unshare"
+      syscall: true
+      args:
+        - index: 0
+          type: "int"
+          label: "flags"
+      selectors:
+        - matchActions:
+            - action: Post
+    - call: "sys_ptrace"
+      syscall: true
+      args:
+        - index: 0
+          type: "int"
+          label: "request"
+        - index: 1
+          type: "int"
+          label: "pid"
+      selectors:
+        - matchActions:
+            - action: Post
+    - call: "sys_bpf"
+      syscall: true
+      args:
+        - index: 0
+          type: "int"
+          label: "cmd"
+      selectors:
+        - matchActions:
+            - action: Post
+    - call: "sys_init_module"
+      syscall: true
+      args:
+        - index: 1
+          type: "int"
+          label: "len"
+      selectors:
+        - matchActions:
+            - action: Post
+    - call: "sys_finit_module"
+      syscall: true
+      args:
+        - index: 0
+          type: "int"
+          label: "fd"
+        - index: 2
+          type: "int"
+          label: "flags"
+      selectors:
+        - matchActions:
+            - action: Post

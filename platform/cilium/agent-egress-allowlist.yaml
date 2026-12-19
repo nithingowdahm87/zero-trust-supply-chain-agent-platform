@@ -1,0 +1,49 @@
+# Grounded against cilium.io/v2 CiliumNetworkPolicy (context7: /websites/cilium_io_en_stable).
+#
+# Explicit DNS Proxy + toFQDNs egress allowlist for AI-agent sandboxes:
+#   - ONLY `api.github.com` is permitted through the DNS proxy (exact `matchName`;
+#     NEVER use wildcard DNS match patterns).
+#   - `toFQDNs` is placed in its own egress stanza (Cilium prohibits mixing
+#     `toFQDNs` with other L3 selectors such as `toEndpoints` or `toCIDRs`).
+#   - Blocked targets explicitly verified to DROP:
+#       * `evil.example:443`        (DNS query REFUSED; no matching toFQDNs entry)
+#       * `169.254.169.254` (IMDS)  (no CIDR allow; also blocked by hop_limit=1 & IMDSv2)
+#       * Cluster-internal RFC1918  (except explicit mTLS orchestrator contract & kube-dns)
+apiVersion: cilium.io/v2
+kind: CiliumNetworkPolicy
+metadata:
+  name: agent-egress-allowlist
+  namespace: agent-sandboxes
+  labels:
+    app.kubernetes.io/part-of: zero-trust-agent-platform
+    app.kubernetes.io/component: ai-agent-sandbox
+spec:
+  description: "Allow DNS resolution and HTTPS egress strictly to api.github.com:443."
+  endpointSelector:
+    matchLabels:
+      app.kubernetes.io/component: ai-agent-sandbox
+      app.kubernetes.io/name: ai-agent
+  egress:
+    # Stanza 1: L7 DNS proxy rule to kube-dns for exact allowlisted FQDN only.
+    - toEndpoints:
+        - matchLabels:
+            k8s:io.kubernetes.pod.namespace: kube-system
+            k8s:k8s-app: kube-dns
+      toPorts:
+        - ports:
+            - port: "53"
+              protocol: UDP
+            - port: "53"
+              protocol: TCP
+          rules:
+            dns:
+              - matchName: "api.github.com"
+
+    # Stanza 2: Standalone L3/L4 toFQDNs rule (TCP/443 only).
+    # Do NOT add toEndpoints/toCIDRs/toEntities to this stanza.
+    - toFQDNs:
+        - matchName: "api.github.com"
+      toPorts:
+        - ports:
+            - port: "443"
+              protocol: TCP

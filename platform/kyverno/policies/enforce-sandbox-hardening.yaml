@@ -1,0 +1,118 @@
+apiVersion: policies.kyverno.io/v1
+kind: ValidatingPolicy
+metadata:
+  name: enforce-sandbox-hardening
+  annotations:
+    policies.kyverno.io/title: Enforce AI-Agent Sandbox Hardening & Quarantine Guard
+    policies.kyverno.io/category: Sandboxed Workload Isolation
+    policies.kyverno.io/severity: critical
+    policies.kyverno.io/minversion: 1.20.0
+    policies.kyverno.io/description: >-
+      Enforces defense-in-depth invariants beyond PSS restricted inside the
+      agent-sandboxes namespace: gVisor runtimeClassName, readOnlyRootFilesystem,
+      non-root, drop ALL capabilities, RuntimeDefault seccomp, disabled SA token
+      automount, SandboxClaim warm-pool bypass prevention, and protected removal
+      of security.platform.io/quarantine=true on UPDATE.
+spec:
+  validationActions:
+    - Deny
+  failurePolicy: Fail
+  matchConstraints:
+    namespaceSelector:
+      matchLabels:
+        kubernetes.io/metadata.name: agent-sandboxes
+    resourceRules:
+      - apiGroups: [""]
+        apiVersions: ["v1"]
+        operations: ["CREATE", "UPDATE"]
+        resources: ["pods", "pods/ephemeralcontainers"]
+      - apiGroups: ["agents.x-k8s.io"]
+        apiVersions: ["v1beta1"]
+        operations: ["CREATE", "UPDATE"]
+        resources: ["sandboxes"]
+      - apiGroups: ["extensions.agents.x-k8s.io"]
+        apiVersions: ["v1beta1"]
+        operations: ["CREATE", "UPDATE"]
+        resources: ["sandboxtemplates", "sandboxclaims"]
+  variables:
+    - name: isPodLike
+      expression: >-
+        object.kind in ["Pod", "Sandbox", "SandboxTemplate"]
+    - name: isClaim
+      expression: >-
+        object.kind == "SandboxClaim"
+    - name: podSpec
+      expression: >-
+        object.kind == "Pod"
+          ? object.spec
+          : (object.kind in ["Sandbox", "SandboxTemplate"]
+              ? object.spec.podTemplate.spec
+              : dyn(null))
+    - name: allContainers
+      expression: >-
+        variables.podSpec != null
+          ? variables.podSpec.?containers.orValue([])
+            + variables.podSpec.?initContainers.orValue([])
+            + variables.podSpec.?ephemeralContainers.orValue([])
+          : []
+    - name: podRunAsNonRoot
+      expression: >-
+        variables.podSpec != null && variables.podSpec.?securityContext.?runAsNonRoot.orValue(false) == true
+    - name: podRuntimeDefaultSeccomp
+      expression: >-
+        variables.podSpec != null && variables.podSpec.?securityContext.?seccompProfile.?type.orValue("") == "RuntimeDefault"
+    - name: wasQuarantined
+      expression: >-
+        request.operation == "UPDATE" &&
+        oldObject != null &&
+        oldObject.metadata.?labels[?"security.platform.io/quarantine"].orValue("") == "true"
+    - name: staysQuarantined
+      expression: >-
+        object.metadata.?labels[?"security.platform.io/quarantine"].orValue("") == "true"
+    - name: authorizedQuarantineReleasers
+      expression: >-
+        [
+          "system:serviceaccount:platform-system:incident-automation",
+          "system:serviceaccount:kube-system:break-glass-admin"
+        ]
+    - name: authorizedQuarantineGroups
+      expression: >-
+        [
+          "system:masters",
+          "platform:incident-responders"
+        ]
+    - name: isQuarantineReleaseAuthorized
+      expression: >-
+        request.userInfo.username in variables.authorizedQuarantineReleasers ||
+        request.userInfo.?groups.orValue([]).exists(g, g in variables.authorizedQuarantineGroups)
+  validations:
+    - expression: >-
+        !variables.isPodLike || variables.podSpec.?runtimeClassName.orValue("") == "gvisor"
+      message: "All pods, Sandboxes, and SandboxTemplates in agent-sandboxes must set runtimeClassName: gvisor."
+    - expression: >-
+        !variables.isPodLike || (has(variables.podSpec.automountServiceAccountToken) && variables.podSpec.automountServiceAccountToken == false)
+      message: "All pods, Sandboxes, and SandboxTemplates in agent-sandboxes must explicitly set automountServiceAccountToken: false."
+    - expression: >-
+        !variables.isPodLike || variables.allContainers.all(c, c.?securityContext.?readOnlyRootFilesystem.orValue(false) == true)
+      message: "All containers, initContainers, and ephemeralContainers must set securityContext.readOnlyRootFilesystem: true."
+    - expression: >-
+        !variables.isPodLike || variables.allContainers.all(c, has(c.securityContext) && has(c.securityContext.allowPrivilegeEscalation) && c.securityContext.allowPrivilegeEscalation == false)
+      message: "All containers, initContainers, and ephemeralContainers must explicitly set securityContext.allowPrivilegeEscalation: false."
+    - expression: >-
+        !variables.isPodLike || variables.allContainers.all(c, c.?securityContext.?runAsNonRoot.orValue(variables.podRunAsNonRoot) == true)
+      message: "All containers must run as non-root (runAsNonRoot: true at container or pod securityContext)."
+    - expression: >-
+        !variables.isPodLike || variables.allContainers.all(c, "ALL" in c.?securityContext.?capabilities.?drop.orValue([]))
+      message: "All containers must drop ALL Linux capabilities (capabilities.drop: [ALL])."
+    - expression: >-
+        !variables.isPodLike || variables.allContainers.all(c, c.?securityContext.?seccompProfile.?type.orValue(variables.podRuntimeDefaultSeccomp ? "RuntimeDefault" : "") == "RuntimeDefault")
+      message: "All containers must enforce seccompProfile.type: RuntimeDefault (at container or pod securityContext)."
+    - expression: >-
+        !variables.isClaim || size(object.spec.?env.orValue([])) == 0
+      message: "SandboxClaim spec.env is forbidden because it forces a cold start bypassing SandboxWarmPool isolation."
+    - expression: >-
+        !variables.isClaim || size(object.spec.?volumeClaimTemplates.orValue([])) == 0
+      message: "SandboxClaim spec.volumeClaimTemplates is forbidden because it bypasses SandboxWarmPool pre-warmed sandboxes."
+    - expression: >-
+        !variables.wasQuarantined || variables.staysQuarantined || variables.isQuarantineReleaseAuthorized
+      message: "Only authorized Incident Automation or break-glass administrators may remove security.platform.io/quarantine=true on UPDATE."

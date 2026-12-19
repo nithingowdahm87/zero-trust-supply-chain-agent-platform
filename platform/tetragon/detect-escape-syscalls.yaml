@@ -1,0 +1,93 @@
+# Grounded against Tetragon cilium.io/v1alpha1 TracingPolicy CRD.
+# Cluster-scoped detective telemetry (`Post` only — never `Sigkill` globally)
+# for host-level escape indicators across runc control-plane pods and host-side
+# runsc daemons. Correlated downstream with Falco HTTP JSON alerts and gVisor
+# seccheck events in the WORM forensic audit store.
+apiVersion: cilium.io/v1alpha1
+kind: TracingPolicy
+metadata:
+  name: detect-escape-syscalls
+  labels:
+    app.kubernetes.io/part-of: zero-trust-agent-platform
+    app.kubernetes.io/component: runtime-detection
+    security.platform.io/enforcement: detect-post
+  annotations:
+    security.platform.io/threat-ids: "T-07,T-11"
+    security.platform.io/note: >-
+      Scoped strictly to pod workloads in zero-trust namespaces via podSelector
+      to keep kernel overhead low and avoid noise from kube-system/CNI daemons.
+spec:
+  podSelector:
+    matchExpressions:
+      - key: "k8s:io.kubernetes.pod.namespace"
+        operator: In
+        values:
+          - "agent-sandboxes"
+          - "platform-system"
+  kprobes:
+    - call: "sys_mount"
+      syscall: true
+      args:
+        - index: 0
+          type: "string"
+          label: "source"
+        - index: 1
+          type: "string"
+          label: "target"
+        - index: 2
+          type: "string"
+          label: "filesystemtype"
+      selectors:
+        - matchActions:
+            - action: Post
+    - call: "sys_pivot_root"
+      syscall: true
+      args:
+        - index: 0
+          type: "string"
+          label: "new_root"
+        - index: 1
+          type: "string"
+          label: "put_old"
+      selectors:
+        - matchActions:
+            - action: Post
+    - call: "sys_chroot"
+      syscall: true
+      args:
+        - index: 0
+          type: "string"
+          label: "filename"
+      selectors:
+        - matchActions:
+            - action: Post
+    - call: "sys_memfd_create"
+      syscall: true
+      args:
+        - index: 0
+          type: "string"
+          label: "uname"
+        - index: 1
+          type: "int"
+          label: "flags"
+      selectors:
+        - matchActions:
+            - action: Post
+    - call: "sys_prctl"
+      syscall: true
+      args:
+        - index: 0
+          type: "int"
+          label: "option"
+      selectors:
+        # PR_SET_DUMPABLE=4, PR_SET_NO_NEW_PRIVS=38, PR_SET_SECCOMP=22, PR_SET_SECUREBITS=28
+        - matchArgs:
+            - index: 0
+              operator: "Equal"
+              values:
+                - "4"
+                - "22"
+                - "28"
+                - "38"
+          matchActions:
+            - action: Post

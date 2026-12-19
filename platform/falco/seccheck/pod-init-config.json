@@ -1,0 +1,98 @@
+{
+  "trace_session": {
+    "name": "Default",
+    "ignore_missing": true,
+    "points": [
+      {
+        "name": "container/start",
+        "context_fields": [
+          "time",
+          "container_id",
+          "thread_id",
+          "group_id",
+          "credentials",
+          "cwd",
+          "process_name"
+        ]
+      },
+      {
+        "name": "syscall/openat/enter",
+        "context_fields": [
+          "time",
+          "container_id",
+          "thread_id",
+          "group_id",
+          "credentials",
+          "cwd",
+          "process_name"
+        ],
+        "optional_fields": [
+          "fd_path"
+        ]
+      },
+      {
+        "name": "syscall/execve/enter",
+        "context_fields": [
+          "time",
+          "container_id",
+          "thread_id",
+          "group_id",
+          "credentials",
+          "cwd",
+          "process_name"
+        ]
+      },
+      {
+        "name": "syscall/connect/enter",
+        "context_fields": [
+          "time",
+          "container_id",
+          "thread_id",
+          "group_id",
+          "credentials",
+          "cwd",
+          "process_name"
+        ],
+        "optional_fields": [
+          "fd_path"
+        ]
+      },
+      {
+        "name": "syscall/setns/enter",
+        "context_fields": [
+          "time",
+          "container_id",
+          "thread_id",
+          "group_id",
+          "credentials",
+          "cwd",
+          "process_name"
+        ]
+      },
+      {
+        "name": "syscall/unshare/enter",
+        "context_fields": [
+          "time",
+          "container_id",
+          "thread_id",
+          "group_id",
+          "credentials",
+          "cwd",
+          "process_name"
+        ]
+      }
+    ],
+    "sinks": [
+      {
+        "name": "remote",
+        "config": {
+          "endpoint": "/run/gvisor-seccheck/events.sock",
+          "retries": 2,
+          "backoff": "10ms",
+          "backoff_max": "100ms"
+        },
+        "ignore_setup_error": true
+      }
+    ]
+  }
+}

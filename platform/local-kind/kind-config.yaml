@@ -1,0 +1,55 @@
+# Local Kind (Kubernetes v1.35.8) cluster configuration for the Zero-Trust
+# Supply Chain & Sandboxed AI-Agent Execution Platform.
+#
+# Grounded against:
+#   - kind.x-k8s.io/v1alpha4 (Context7: /websites/kind_sigs_k8s_io)
+#   - Kubernetes v1.35 PodCertificateRequest (certificates.k8s.io/v1beta1)
+#
+# Notes:
+#   - disableDefaultCNI: true and kubeProxyMode: "none" let Cilium own CNI,
+#     service load balancing, L7 DNS inspection, toFQDNs, and egressDeny.
+#   - Node image is pinned by immutable SHA-256 digest (zero floating tags).
+#   - Both `sandbox.platform.io/runtime: gvisor` and `sandbox.zero-trust.io/runtime: gvisor`
+#     are applied to the gVisor worker node so existing RuntimeClass/DaemonSet
+#     selectors and new platform selectors both schedule cleanly.
+apiVersion: kind.x-k8s.io/v1alpha4
+kind: Cluster
+name: zero-trust-platform
+networking:
+  disableDefaultCNI: true
+  kubeProxyMode: "none"
+featureGates:
+  PodCertificateRequest: true
+runtimeConfig:
+  "certificates.k8s.io/v1beta1": "true"
+  "certificates.k8s.io/v1beta1/podcertificaterequests": "true"
+nodes:
+  - role: control-plane
+    image: kindest/node:v1.35.8@sha256:07b2536e30b803ed61d1677a79df6115f798ce64c80f9e22f6ed45afd09323c0
+    kubeadmConfigPatches:
+      - |
+        kind: ClusterConfiguration
+        apiServer:
+          extraArgs:
+            feature-gates: "PodCertificateRequest=true"
+            runtime-config: "certificates.k8s.io/v1beta1=true,certificates.k8s.io/v1beta1/podcertificaterequests=true"
+      - |
+        kind: KubeletConfiguration
+        featureGates:
+          PodCertificateRequest: true
+  - role: worker
+    image: kindest/node:v1.35.8@sha256:07b2536e30b803ed61d1677a79df6115f798ce64c80f9e22f6ed45afd09323c0
+    labels:
+      sandbox.platform.io/runtime: gvisor
+      sandbox.zero-trust.io/runtime: gvisor
+    kubeadmConfigPatches:
+      - |
+        kind: JoinConfiguration
+        nodeRegistration:
+          kubeletExtraArgs:
+            node-labels: "sandbox.platform.io/runtime=gvisor,sandbox.zero-trust.io/runtime=gvisor"
+            register-with-taints: "sandbox.zero-trust.io/runtime=gvisor:NoSchedule"
+  - role: worker
+    image: kindest/node:v1.35.8@sha256:07b2536e30b803ed61d1677a79df6115f798ce64c80f9e22f6ed45afd09323c0
+    labels:
+      node-role.platform.io/system: "true"

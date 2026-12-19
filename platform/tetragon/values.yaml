@@ -1,0 +1,86 @@
+# Hardened Helm values for Cilium Tetragon (chart v1.8.0 / appVersion 1.8.0).
+# Grounded against upstream install/kubernetes/tetragon/values.yaml.
+#
+# Architectural notes:
+# - Tetragon runs a DaemonSet with host eBPF capabilities (BPF, SYS_RESOURCE,
+#   SYS_ADMIN/PERFMON depending on kernel). It does NOT share credentials with
+#   agent-sandboxes and runs exclusively in kube-system on system/control nodes
+#   plus host-level monitoring tolerations for gvisor-sandbox nodes.
+# - Host eBPF visibility caveat: On gvisor-sandbox nodes, Tetragon observes
+#   host kernel syscalls issued by the runsc Sentry/Gofer process — NOT guest
+#   syscalls emulated inside gVisor's userspace Sentry. Pair with gVisor
+#   seccheck (platform/falco/seccheck/pod-init-config.json) for inner telemetry.
+
+tetragon:
+  enabled: true
+  # Enable structured JSON event export for forensic WORM ingestion and SIEMS.
+  exportFilename: "/var/log/tetragon/tetragon.log"
+  exportFileMaxSizeMB: 50
+  exportFileMaxBackups: 5
+  exportFileCompress: true
+  # Emit process credentials and namespace IDs in JSON events to correlate
+  # sys_setns / sys_unshare / security_file_open violations accurately.
+  enableProcessCred: true
+  enableProcessNs: true
+  # Required for TracingPolicyNamespaced and podSelector filtering.
+  enablePolicyFilter: true
+  # Reduce noise by exporting only process lifecycle and kprobe enforcement events.
+  exportAllowList: |-
+    {"event_set":["PROCESS_EXEC","PROCESS_EXIT","PROCESS_KPROBE","PROCESS_TRACEPOINT","PROCESS_LSM"]}
+  # Explicit resource bounds to prevent telemetry DaemonSet starvation.
+  resources:
+    requests:
+      cpu: 100m
+      memory: 256Mi
+    limits:
+      cpu: 500m
+      memory: 512Mi
+  # Tolerate tainted gvisor-sandbox nodes so host-boundary policies observe runsc.
+  tolerations:
+    - key: "sandbox.zero-trust.io/runtime"
+      operator: "Equal"
+      value: "gvisor"
+      effect: "NoSchedule"
+  securityContext:
+    allowPrivilegeEscalation: false
+    capabilities:
+      drop:
+        - ALL
+      # Minimal documented eBPF set required by Tetragon agent on EKS AL2023 kernels.
+      add:
+        - BPF
+        - PERFMON
+        - SYS_RESOURCE
+        - SYS_PTRACE
+        - SYS_ADMIN
+        - NET_ADMIN
+
+export:
+  mode: "stdout"
+  resources:
+    requests:
+      cpu: 50m
+      memory: 64Mi
+    limits:
+      cpu: 200m
+      memory: 128Mi
+
+tetragonOperator:
+  enabled: true
+  resources:
+    requests:
+      cpu: 50m
+      memory: 64Mi
+    limits:
+      cpu: 200m
+      memory: 128Mi
+  securityContext:
+    allowPrivilegeEscalation: false
+    readOnlyRootFilesystem: true
+    runAsNonRoot: true
+    runAsUser: 65532
+    capabilities:
+      drop:
+        - ALL
+    seccompProfile:
+      type: RuntimeDefault

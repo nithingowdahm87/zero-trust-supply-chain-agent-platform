@@ -1,0 +1,21 @@
+# Grounded against node.k8s.io/v1 RuntimeClass and gVisor containerd shim docs.
+apiVersion: node.k8s.io/v1
+kind: RuntimeClass
+metadata:
+  name: gvisor
+  labels:
+    app.kubernetes.io/part-of: zero-trust-agent-platform
+    app.kubernetes.io/component: ai-agent-sandbox
+handler: runsc
+overhead:
+  podFixed:
+    cpu: 50m
+    memory: 128Mi
+scheduling:
+  nodeSelector:
+    sandbox.zero-trust.io/runtime: gvisor
+  tolerations:
+    - key: sandbox.zero-trust.io/runtime
+      operator: Equal
+      value: gvisor
+      effect: NoSchedule

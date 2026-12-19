@@ -1,0 +1,124 @@
+apiVersion: policies.kyverno.io/v1
+kind: ImageValidatingPolicy
+metadata:
+  name: verify-agent-attestations
+  annotations:
+    policies.kyverno.io/title: Verify Agent SLSA Provenance & SPDX SBOM Attestations
+    policies.kyverno.io/category: Software Supply Chain Security
+    policies.kyverno.io/severity: critical
+    policies.kyverno.io/minversion: 1.20.0
+    policies.kyverno.io/description: >-
+      Verifies GitHub Artifact Attestations (SLSA v1 build provenance and SPDX
+      SBOM) pushed as OCI 1.1 referrers by build-sign-attest.yml@refs/heads/main.
+      Always gates extractPayload() behind verifyAttestationSignatures(...) > 0.
+      Uses explicit spec.images extractors for Sandbox and SandboxTemplate CRDs.
+      Verify exact OCI referrer artifactType matching post-build against live Docker Hub.
+spec:
+  validationActions:
+    - Deny
+  failurePolicy: Fail
+  webhookConfiguration:
+    timeoutSeconds: 30
+  matchConstraints:
+    namespaceSelector:
+      matchExpressions:
+        - key: kubernetes.io/metadata.name
+          operator: NotIn
+          values:
+            - kube-system
+            - kyverno
+    resourceRules:
+      - apiGroups: [""]
+        apiVersions: ["v1"]
+        operations: ["CREATE", "UPDATE"]
+        resources: ["pods", "pods/ephemeralcontainers"]
+      - apiGroups: ["apps"]
+        apiVersions: ["v1"]
+        operations: ["CREATE", "UPDATE"]
+        resources: ["deployments", "statefulsets", "daemonsets", "replicasets"]
+      - apiGroups: ["batch"]
+        apiVersions: ["v1"]
+        operations: ["CREATE", "UPDATE"]
+        resources: ["jobs", "cronjobs"]
+      - apiGroups: ["agents.x-k8s.io"]
+        apiVersions: ["v1beta1"]
+        operations: ["CREATE", "UPDATE"]
+        resources: ["sandboxes"]
+      - apiGroups: ["extensions.agents.x-k8s.io"]
+        apiVersions: ["v1beta1"]
+        operations: ["CREATE", "UPDATE"]
+        resources: ["sandboxtemplates"]
+  matchImageReferences:
+    # Match both docker.io/ and normalized index.docker.io/ Docker Hub references.
+    - glob: docker.io/YOUR_DOCKERHUB_USER/zero-trust-agent@*
+    - glob: docker.io/YOUR_DOCKERHUB_USER/zero-trust-agent:*
+    - glob: index.docker.io/YOUR_DOCKERHUB_USER/zero-trust-agent@*
+    - glob: index.docker.io/YOUR_DOCKERHUB_USER/zero-trust-agent:*
+    - expression: >-
+        image(ref).registry() in ["docker.io", "index.docker.io"] &&
+        image(ref).repository() == "YOUR_DOCKERHUB_USER/zero-trust-agent"
+  validationConfigurations:
+    mutateDigest: true
+    verifyDigest: true
+    required: true
+  images:
+    - name: crdContainers
+      expression: >-
+        object.kind in ["Sandbox", "SandboxTemplate"]
+          ? object.spec.podTemplate.spec.?containers.orValue([]).map(c, c.image)
+          : []
+    - name: crdInitContainers
+      expression: >-
+        object.kind in ["Sandbox", "SandboxTemplate"]
+          ? object.spec.podTemplate.spec.?initContainers.orValue([]).map(c, c.image)
+          : []
+    - name: crdEphemeralContainers
+      expression: >-
+        object.kind in ["Sandbox", "SandboxTemplate"]
+          ? object.spec.podTemplate.spec.?ephemeralContainers.orValue([]).map(c, c.image)
+          : []
+    - name: crdImageVolumes
+      expression: >-
+        object.kind in ["Sandbox", "SandboxTemplate"]
+          ? object.spec.podTemplate.spec.?volumes.orValue([]).filter(v, has(v.image) && has(v.image.reference)).map(v, v.image.reference)
+          : []
+  attestors:
+    - name: githubActions
+      cosign:
+        keyless:
+          identities:
+            - issuer: https://token.actions.githubusercontent.com
+              subject: https://github.com/nithingowdahm87/zero-trust-supply-chain-agent-platform/.github/workflows/build-sign-attest.yml@refs/heads/main
+        ctlog:
+          url: https://rekor.sigstore.dev
+  attestations:
+    - name: slsaProvenance
+      intoto:
+        type: https://slsa.dev/provenance/v1
+    - name: spdxSbom
+      intoto:
+        type: https://spdx.dev/Document
+  variables:
+    - name: allImages
+      expression: >-
+        images.?containers.orValue([])
+        + images.?initContainers.orValue([])
+        + images.?ephemeralContainers.orValue([])
+        + images.?imageVolumes.orValue([])
+        + images.?crdContainers.orValue([])
+        + images.?crdInitContainers.orValue([])
+        + images.?crdEphemeralContainers.orValue([])
+        + images.?crdImageVolumes.orValue([])
+  validations:
+    - expression: >-
+        variables.allImages.map(image,
+          verifyAttestationSignatures(image, attestations.slsaProvenance, [attestors.githubActions]) > 0
+            ? extractPayload(image, attestations.slsaProvenance).predicate.?buildDefinition.?externalParameters.?workflow.?repository.orValue("")
+            : "").all(repo, repo == "https://github.com/nithingowdahm87/zero-trust-supply-chain-agent-platform")
+      message: "Image must have a signed SLSA v1 provenance attestation built by this repository's main workflow."
+    - expression: >-
+        variables.allImages.map(image,
+          verifyAttestationSignatures(image, attestations.spdxSbom, [attestors.githubActions]) > 0
+            ? extractPayload(image, attestations.spdxSbom).predicate.?spdxVersion.orValue("")
+            : "").all(ver, ver.startsWith("SPDX-"))
+      message: "Image must have a signed SPDX SBOM attestation from build-sign-attest.yml@refs/heads/main."

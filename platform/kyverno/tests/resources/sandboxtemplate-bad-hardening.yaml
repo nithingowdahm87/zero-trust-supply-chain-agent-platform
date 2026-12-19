@@ -1,0 +1,14 @@
+apiVersion: extensions.agents.x-k8s.io/v1beta1
+kind: SandboxTemplate
+metadata:
+  name: sandboxtemplate-bad-hardening
+  namespace: agent-sandboxes
+spec:
+  podTemplate:
+    spec:
+      automountServiceAccountToken: true
+      containers:
+        - name: agent
+          image: docker.io/YOUR_DOCKERHUB_USER/zero-trust-agent@sha256:0000000000000000000000000000000000000000000000000000000000000000
+          securityContext:
+            readOnlyRootFilesystem: false

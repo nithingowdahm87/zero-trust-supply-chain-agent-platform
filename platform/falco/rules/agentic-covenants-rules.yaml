@@ -1,0 +1,270 @@
+# Custom Falco rules aligned with `peopleforrester/agentic-covenants` and
+# `docs/threat-model.md` (T-04, T-05, T-06, T-07, T-08, T-11, T-14).
+#
+# Loaded under Falco 0.44+ (`driver.kind: modern_ebpf`) via /etc/falco/rules.d/.
+# All alerts emit structured JSON over HTTP to Falcosidekick -> Incident
+# Automation webhook, mapping deterministically to kill-switch tiers:
+#   - kill_switch_tier=observe         : Log + alert only (no auto-isolation)
+#   - kill_switch_tier=isolate         : Apply security.platform.io/quarantine=true
+#   - kill_switch_tier=revoke_and_terminate : Quarantine + SPIFFE denylist + claim delete
+#   - kill_switch_tier=immediate_kill  : Immediate quarantine + revocation + forensic dump
+#
+# NOTE: Under `modern_ebpf`, these rules observe `runc` control-plane pods and
+# host-side `runsc` processes. Inner-gVisor guest syscalls are captured by
+# `platform/falco/seccheck/pod-init-config.json`.
+
+- list: agent_shell_binaries
+  items: [sh, bash, dash, ash, zsh, fish, ksh, csh]
+
+- list: agent_net_probe_binaries
+  items: [curl, wget, nc, ncat, netcat, socat, telnet, python, python3, perl, ruby]
+
+- list: agent_forbidden_cred_paths
+  items:
+    - /var/run/secrets/kubernetes.io/serviceaccount
+    - /etc/shadow
+    - /etc/gshadow
+    - /root/.aws
+    - /home/nonroot/.aws
+    - /proc/1/environ
+    - /proc/1/cmdline
+
+- list: agent_identity_bundle_paths
+  items:
+    - /var/run/identity/credential-bundle.pem
+    - /var/run/identity/trust-bundle.pem
+    - /var/run/identity/tls.crt
+    - /var/run/identity/tls.key
+
+# Demonstrate Falco `append: true` list extension for runtime-specific paths
+# (SPIRE host socket paths allowed strictly for `spiffe-helper` in CSI fallback mode).
+- list: agent_spire_socket_paths
+  items:
+    - /run/spire/sockets/agent.sock
+
+- list: agent_spire_socket_paths
+  append: true
+  items:
+    - /spiffe-workload-api/spire-agent.sock
+
+- list: agent_zero_trust_namespaces
+  items: [agent-sandboxes, platform-system]
+
+- list: agent_imds_ips
+  items: [169.254.169.254, 169.254.170.2]
+
+- macro: in_zero_trust_workload
+  condition: >
+    container and k8s.ns.name in (agent_zero_trust_namespaces)
+
+- macro: in_agent_sandbox_ns
+  condition: >
+    container and k8s.ns.name = agent-sandboxes
+
+- macro: spawned_process_evt
+  condition: >
+    evt.type in (execve, execveat) and evt.dir = <
+
+- macro: outbound_connect_evt
+  condition: >
+    evt.type in (connect, sendto) and evt.dir = < and fd.typechar = 4
+
+- macro: sensitive_open_evt
+  condition: >
+    evt.type in (open, openat, openat2) and evt.is_open_read = true
+
+# 1. Agent Unexpected Shell Spawn (T-04)
+- rule: Agent Unexpected Shell Spawn
+  desc: >-
+    Detects interactive or subshell execution inside distroless/static Go
+    agent-sandbox or platform-system containers that ship no shell binary.
+    Indicates likely prompt-injection RCE or supply-chain tampering.
+  condition: >
+    spawned_process_evt
+    and in_zero_trust_workload
+    and proc.name in (agent_shell_binaries)
+  output: >-
+    Agent unexpected shell spawn detected (kill_switch_tier=isolate
+    ns=%k8s.ns.name pod=%k8s.pod.name container=%container.name
+    image=%container.image.repository digest=%container.image.digest
+    user=%user.name pid=%proc.pid cmdline=%proc.cmdline parent=%proc.pname)
+  priority: CRITICAL
+  tags:
+    - agentic-covenants
+    - t-04
+    - prompt-injection
+    - kill_switch_tier=isolate
+    - mitre_execution
+
+# 2. Agent Tool-Invocation Anomaly (T-04, T-09)
+- rule: Agent Tool-Invocation Anomaly
+  desc: >-
+    Detects unexpected diagnostic, interpreter, or network-transfer binaries
+    spawned inside zero-trust agent workloads outside the static Go entrypoint.
+  condition: >
+    spawned_process_evt
+    and in_agent_sandbox_ns
+    and (
+      proc.name in (agent_net_probe_binaries)
+      or proc.env contains "ENABLE_SECURITY_SELF_TEST=true"
+      or proc.cmdline contains "chmod +x"
+      or proc.cmdline contains "/tmp/"
+    )
+  output: >-
+    Agent tool-invocation anomaly detected (kill_switch_tier=isolate
+    ns=%k8s.ns.name pod=%k8s.pod.name container=%container.name
+    image=%container.image.repository user=%user.name pid=%proc.pid
+    cmdline=%proc.cmdline parent=%proc.pname)
+  priority: WARNING
+  tags:
+    - agentic-covenants
+    - t-04
+    - t-09
+    - kill_switch_tier=isolate
+    - mitre_execution
+
+# 3. Agent Unexpected Outbound Connection (T-05)
+- rule: Agent Unexpected Outbound Connection
+  desc: >-
+    Detects outbound TCP/UDP connections from agent-sandboxes to unexpected
+    non-443/non-DNS destinations (RFC1918 lateral probes, C2 ports). Triggers
+    immediate Cilium egressDeny/ingressDeny quarantine via kill_switch_tier=isolate.
+  condition: >
+    outbound_connect_evt
+    and in_agent_sandbox_ns
+    and fd.sip != "127.0.0.1"
+    and not (fd.sport = 443 or fd.sport = 53 or fd.sport = 8443)
+  output: >-
+    Agent unexpected outbound connection (kill_switch_tier=isolate
+    ns=%k8s.ns.name pod=%k8s.pod.name container=%container.name
+    sip=%fd.sip sport=%fd.sport cip=%fd.cip proto=%fd.l4proto
+    proc=%proc.name cmdline=%proc.cmdline)
+  priority: CRITICAL
+  tags:
+    - agentic-covenants
+    - t-05
+    - exfiltration
+    - kill_switch_tier=isolate
+    - mitre_exfiltration
+
+# 4. Agent IMDS / Host Socket Probe (T-06)
+- rule: Agent IMDS / Host Socket Probe
+  desc: >-
+    Detects attempts by an agent or platform workload to contact EC2 IMDS
+    (169.254.169.254), ECS task metadata (169.254.170.2), or host container
+    runtime sockets (containerd/docker).
+  condition: >
+    in_zero_trust_workload
+    and (
+      (outbound_connect_evt and fd.sip in (agent_imds_ips))
+      or (evt.type in (open, openat, openat2, connect) and (
+        fd.name startswith "/run/containerd/"
+        or fd.name startswith "/var/run/docker.sock"
+        or fd.name startswith "/run/dockershim.sock"
+      ))
+    )
+  output: >-
+    EMERGENCY: Agent IMDS or host runtime socket probe (kill_switch_tier=immediate_kill
+    ns=%k8s.ns.name pod=%k8s.pod.name container=%container.name
+    fd=%fd.name sip=%fd.sip sport=%fd.sport proc=%proc.name cmdline=%proc.cmdline)
+  priority: EMERGENCY
+  tags:
+    - agentic-covenants
+    - t-06
+    - imds
+    - kill_switch_tier=immediate_kill
+    - mitre_credential_access
+
+# 5. Agent Credential File Access (T-06, T-08)
+- rule: Agent Credential File Access
+  desc: >-
+    Detects unauthorized read attempts against Kubernetes ServiceAccount tokens,
+    /etc/shadow, /etc/gshadow, AWS credential directories, or host PID 1 proc
+    files by ANY process (including `agent` and `spiffe-helper`). Separately
+    alerts when processes other than `agent`/`spiffe-helper` read projected
+    mTLS identity bundles, or when processes other than `spiffe-helper` access
+    SPIRE agent Workload API Unix sockets.
+  condition: >
+    sensitive_open_evt
+    and in_agent_sandbox_ns
+    and (
+      fd.name pmatch (agent_forbidden_cred_paths)
+      or (
+        fd.name pmatch (agent_identity_bundle_paths)
+        and not proc.name in (agent, spiffe-helper)
+      )
+      or (
+        fd.name pmatch (agent_spire_socket_paths)
+        and not proc.name = spiffe-helper
+      )
+    )
+  output: >-
+    Agent credential file access attempt (kill_switch_tier=revoke_and_terminate
+    ns=%k8s.ns.name pod=%k8s.pod.name container=%container.name
+    file=%fd.name user=%user.name proc=%proc.name cmdline=%proc.cmdline)
+  priority: CRITICAL
+  tags:
+    - agentic-covenants
+    - t-06
+    - t-08
+    - kill_switch_tier=revoke_and_terminate
+    - mitre_credential_access
+
+# 6. Agent Privilege Escalation or Namespace Manipulation (T-07)
+- rule: Agent Privilege Escalation or Namespace Manipulation
+  desc: >-
+    Detects namespace-switching, privilege-escalation, BPF, ptrace, or kernel
+    module loading attempts (setns, unshare, ptrace, bpf, init_module,
+    finit_module, nsenter) inside zero-trust workloads.
+  condition: >
+    in_zero_trust_workload
+    and (
+      evt.type in (setns, unshare, ptrace, bpf, init_module, finit_module)
+      or (spawned_process_evt and proc.name in (nsenter, unshare, chroot, modprobe, insmod))
+    )
+  output: >-
+    EMERGENCY: Privilege escalation or namespace manipulation attempt
+    (kill_switch_tier=immediate_kill ns=%k8s.ns.name pod=%k8s.pod.name
+    container=%container.name evt=%evt.type proc=%proc.name pid=%proc.pid
+    uid=%user.uid cmdline=%proc.cmdline)
+  priority: EMERGENCY
+  tags:
+    - agentic-covenants
+    - t-07
+    - container-escape
+    - kill_switch_tier=immediate_kill
+    - mitre_privilege_escalation
+
+# 7. Agent Unauthorized Un-Quarantine Attempt (T-14)
+# Companion k8saudit plugin rule is the AUTHORITATIVE detection control at the
+# API-server audit level, backed by RBAC + Kyverno ValidatingPolicy on UPDATE.
+# This modern_ebpf rule provides defense-in-depth inside workload containers to
+# catch CLI/API attempts to strip or overwrite `security.platform.io/quarantine`.
+- rule: Agent Unauthorized Un-Quarantine Attempt
+  desc: >-
+    Detects attempts from inside a workload container to remove or modify the
+    `security.platform.io/quarantine` kill-switch label via kubectl or raw
+    Kubernetes API HTTP PATCH commands. API-server k8saudit remains authoritative.
+  condition: >
+    spawned_process_evt
+    and in_zero_trust_workload
+    and proc.cmdline icontains "security.platform.io/quarantine"
+    and (
+      proc.cmdline icontains "quarantine-"
+      or proc.cmdline icontains "quarantine=false"
+      or proc.cmdline icontains "quarantine="
+      or proc.cmdline icontains "patch"
+      or proc.cmdline icontains "remove"
+    )
+  output: >-
+    CRITICAL: Unauthorized un-quarantine label tampering attempt
+    (kill_switch_tier=immediate_kill ns=%k8s.ns.name pod=%k8s.pod.name
+    container=%container.name user=%user.name proc=%proc.name
+    cmdline=%proc.cmdline)
+  priority: CRITICAL
+  tags:
+    - agentic-covenants
+    - t-14
+    - kill-switch-tampering
+    - kill_switch_tier=immediate_kill
+    - mitre_defense_evasion

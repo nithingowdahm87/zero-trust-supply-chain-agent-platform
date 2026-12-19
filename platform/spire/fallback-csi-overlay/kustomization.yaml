@@ -1,0 +1,26 @@
+# Fallback Kustomize overlay for clusters where Kubernetes v1.35
+# `certificates.k8s.io/v1beta1` PodCertificateRequest is disabled (e.g., managed
+# EKS control plane without beta feature gate).
+#
+# Activates `spiffe-csi-driver` (`csi.spiffe.io`) + hardened `spiffe-helper`
+# sidecar rendering split PEM files (tls.crt, tls.key, trust-bundle.pem) to
+# `/var/run/identity/` so the zero-dep Go stdlib agent requires zero SPIFFE SDK
+# code changes.
+#
+# Detect necessity on live cluster with:
+#   kubectl api-resources --api-group=certificates.k8s.io | grep -E 'podcertificaterequests|clustertrustbundles'
+#
+# Apply alongside the base SPIRE manifests (avoids Kustomize parent-dir cycle
+# and keeps default LoadRestrictionsRootOnly enabled):
+#   kubectl apply -k platform/spire
+#   kubectl apply -k platform/spire/fallback-csi-overlay
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+
+labels:
+  - pairs:
+      security.platform.io/identity-mode: csi-fallback
+    includeSelectors: false
+
+resources:
+  - spiffe-helper-sidecar-patch.yaml

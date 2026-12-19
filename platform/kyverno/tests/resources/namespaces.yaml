@@ -1,0 +1,15 @@
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: agent-sandboxes
+  labels:
+    kubernetes.io/metadata.name: agent-sandboxes
+    app.kubernetes.io/part-of: zero-trust-agent-platform
+    app.kubernetes.io/component: ai-agent-sandbox
+---
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: app-workloads
+  labels:
+    kubernetes.io/metadata.name: app-workloads

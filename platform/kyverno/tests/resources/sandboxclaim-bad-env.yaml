@@ -1,0 +1,11 @@
+apiVersion: extensions.agents.x-k8s.io/v1beta1
+kind: SandboxClaim
+metadata:
+  name: sandboxclaim-bad-env
+  namespace: agent-sandboxes
+spec:
+  warmPoolRef:
+    name: ai-agent-warmpool
+  env:
+    - name: INJECTED_VAR
+      value: "bypass"

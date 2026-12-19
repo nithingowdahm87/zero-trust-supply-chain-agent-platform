@@ -1,0 +1,94 @@
+# Grounded against Tetragon cilium.io/v1alpha1 TracingPolicyNamespaced CRD.
+# Uses LSM hook `security_file_open(struct file *file)` where arg index 0 is
+# `struct file *` (type: "file").
+#
+# Enforces `Sigkill` on unauthorized reads of sensitive credential and host proc
+# paths inside `agent-sandboxes` (host-boundary runsc defense-in-depth) and
+# `Post` audit on `platform-system` control-plane workloads that must be tuned
+# before restricting legitimate kubelet/SPIRE agent socket readers.
+apiVersion: cilium.io/v1alpha1
+kind: TracingPolicyNamespaced
+metadata:
+  name: deny-sensitive-cred-reads-sandboxes
+  namespace: agent-sandboxes
+  labels:
+    app.kubernetes.io/part-of: zero-trust-agent-platform
+    app.kubernetes.io/component: ai-agent-sandbox
+    security.platform.io/enforcement: sigkill
+  annotations:
+    security.platform.io/threat-ids: "T-06,T-08"
+    security.platform.io/note: >-
+      Sandboxes run with automountServiceAccountToken=false and projected
+      PodCertificateRequest files under /var/run/identity/; they must never
+      read kube SA tokens, /etc/shadow, host proc paths, or raw SPIRE agent
+      Unix sockets directly.
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/part-of: zero-trust-agent-platform
+      app.kubernetes.io/component: ai-agent-sandbox
+  kprobes:
+    - call: "security_file_open"
+      syscall: false
+      args:
+        - index: 0
+          type: "file"
+          label: "path"
+      selectors:
+        - matchArgs:
+            - index: 0
+              operator: "Prefix"
+              values:
+                - "/var/run/secrets/kubernetes.io/serviceaccount"
+                - "/etc/shadow"
+                - "/etc/gshadow"
+                - "/proc/1/environ"
+                - "/proc/1/cmdline"
+                - "/proc/sysrq-trigger"
+                - "/proc/kcore"
+          matchActions:
+            - action: Sigkill
+        # Flag direct access to raw SPIRE agent Workload API socket unless explicitly
+        # mounted via the fallback-csi-overlay spiffe-helper sidecar container.
+        - matchArgs:
+            - index: 0
+              operator: "Prefix"
+              values:
+                - "/run/spire/sockets/agent.sock"
+                - "/spiffe-workload-api/spire-agent.sock"
+          matchActions:
+            - action: Post
+---
+apiVersion: cilium.io/v1alpha1
+kind: TracingPolicyNamespaced
+metadata:
+  name: audit-sensitive-cred-reads-control-plane
+  namespace: platform-system
+  labels:
+    app.kubernetes.io/part-of: zero-trust-agent-platform
+    app.kubernetes.io/component: runtime-enforcement
+    security.platform.io/enforcement: audit-post
+  annotations:
+    security.platform.io/threat-ids: "T-06,T-08"
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/part-of: zero-trust-agent-platform
+  kprobes:
+    - call: "security_file_open"
+      syscall: false
+      args:
+        - index: 0
+          type: "file"
+          label: "path"
+      selectors:
+        - matchArgs:
+            - index: 0
+              operator: "Prefix"
+              values:
+                - "/etc/shadow"
+                - "/proc/1/environ"
+                - "/proc/kcore"
+                - "/var/run/secrets/kubernetes.io/serviceaccount"
+          matchActions:
+            - action: Post

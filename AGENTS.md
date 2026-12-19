@@ -2,7 +2,7 @@
 
 ## Overview
 
-This repository implements a defense-in-depth, zero-trust platform for building, attesting, and executing untrusted AI-agent workloads on Kubernetes. Every artifact is cryptographically verified from CI commit to runtime kernel boundary.
+This repository implements a defense-in-depth, zero-trust platform for building, attesting, and executing untrusted AI-agent workloads on a local Kind (Kubernetes v1.35) cluster using Docker Hub (`docker.io/YOUR_DOCKERHUB_USER/zero-trust-agent`). Every artifact is cryptographically verified from CI commit to runtime kernel boundary.
 
 ## Target 4-Layer Architecture
 
@@ -15,7 +15,7 @@ This repository implements a defense-in-depth, zero-trust platform for building,
 
 - **Attestations**: NEVER use `slsa-framework/slsa-github-generator` (archived Dec 2, 2026); ALWAYS use `actions/attest-build-provenance` or `actions/attest`.
 - **Action Pinning**: NEVER use floating tags (`@v4`, `@main`); pin every GitHub Action to a full 40-character commit SHA with an inline version comment (e.g., `# v4.2.2`).
-- **Immutability & Identity**: NEVER use `:latest` container tags or static AWS IAM keys; use `@sha256:...` digest pinning and OIDC / EKS Pod Identity.
+- **Immutability & Identity**: NEVER use `:latest` container tags or static cloud keys; use `@sha256:...` digest pinning and GitHub OIDC keyless signing.
 - **GitHub Auth & Secrets**: Use the already-authenticated `gh` CLI for GitHub operations; NEVER write secrets, credentials, or tokens to disk or git.
 - **Schema Grounding**: Before authoring CRDs or API versions for Kyverno, Cilium, Tetragon, gVisor, or `agent-sandbox`, verify current upstream schemas via the `context7` MCP server.
 
@@ -25,8 +25,9 @@ This repository implements a defense-in-depth, zero-trust platform for building,
 docs/adr/                 # Architecture Decision Records
 .github/workflows/        # Hardened CI/CD and attestation pipelines
 app/                      # Sample AI-agent workload and container build
-infra/terraform/          # EKS, VPC, OIDC/Pod Identity, and node pools
+infra/terraform/          # Legacy EKS/VPC Terraform blueprint (retained, inactive for local Kind)
 platform/
+  local-kind/             # Local Kind v1.35 cluster config & Cilium Helm values
   kyverno/                # ImageValidatingPolicy & admission guardrails
   agent-sandbox/          # Sandbox, SandboxTemplate, SandboxWarmPool
   cilium/                 # Default-deny & FQDN CiliumNetworkPolicy

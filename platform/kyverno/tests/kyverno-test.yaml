@@ -1,0 +1,220 @@
+apiVersion: cli.kyverno.io/v1alpha1
+kind: Test
+metadata:
+  name: validating-policies-offline
+# Note: ImageValidatingPolicy manifests (verify-agent-signature.yaml and
+# verify-agent-attestations.yaml) perform live OCI registry signature and
+# attestation lookups and are therefore tested post-build via
+# scripts/verify-supply-chain.sh --online <image>@sha256:<digest>.
+policies:
+  - ../policies/require-digest-and-registry.yaml
+  - ../policies/enforce-sandbox-hardening.yaml
+resources:
+  - resources/pod-valid-digest.yaml
+  - resources/deployment-valid-digest.yaml
+  - resources/sandboxtemplate-valid.yaml
+  - resources/sandbox-valid.yaml
+  - resources/sandboxclaim-valid.yaml
+  - resources/pod-bad-latest.yaml
+  - resources/pod-bad-floating-tag.yaml
+  - resources/pod-bad-registry.yaml
+  - resources/pod-bad-initcontainer-tag.yaml
+  - resources/pod-bad-ephemeralcontainer-tag.yaml
+  - resources/sandboxtemplate-bad-tag.yaml
+  - resources/sandboxtemplate-bad-hardening.yaml
+  - resources/sandboxclaim-bad-env.yaml
+  - resources/sandboxclaim-bad-vct.yaml
+  - resources/pod-bad-hardening.yaml
+  - resources/pod-bad-image-volume.yaml
+  - resources/pod-bad-spiffe-helper-prefix.yaml
+  - resources/pod-valid-spiffe-helper.yaml
+  - resources/pod-valid-index-docker-io.yaml
+  - resources/pod-bad-dockerhub-suffix-bypass.yaml
+  - resources/pod-bad-dockerhub-shorthand.yaml
+  - resources/pod-bad-registry-1-docker-io.yaml
+  - resources/pod-bad-dockerhub-tag-and-digest.yaml
+  - resources/pod-bad-spire-prefix.yaml
+values:
+  namespaceSelector:
+    - name: agent-sandboxes
+      labels:
+        kubernetes.io/metadata.name: agent-sandboxes
+        app.kubernetes.io/part-of: zero-trust-agent-platform
+        app.kubernetes.io/component: ai-agent-sandbox
+    - name: app-workloads
+      labels:
+        kubernetes.io/metadata.name: app-workloads
+results:
+  # --- require-digest-and-registry (positive) ---
+  - isValidatingPolicy: true
+    policy: require-digest-and-registry
+    kind: Pod
+    resources:
+      - agent-sandboxes/pod-valid-digest
+    result: pass
+  - isValidatingPolicy: true
+    policy: require-digest-and-registry
+    kind: Deployment
+    resources:
+      - app-workloads/deployment-valid-digest
+    result: pass
+  - isValidatingPolicy: true
+    policy: require-digest-and-registry
+    kind: SandboxTemplate
+    resources:
+      - agent-sandboxes/sandboxtemplate-valid
+    result: pass
+  # Note: Offline kyverno CLI v1.20.0 pluralizes kind Sandbox as "sandboxs"
+  # rather than discovering the real CRD plural "sandboxes", so Sandbox
+  # fixtures are marked Excluded offline; SandboxTemplate and SandboxClaim
+  # evaluate directly (REASON: Ok), and Sandbox is verified live on cluster.
+  - isValidatingPolicy: true
+    policy: require-digest-and-registry
+    kind: Sandbox
+    resources:
+      - agent-sandboxes/sandbox-valid
+    result: pass
+  - isValidatingPolicy: true
+    policy: require-digest-and-registry
+    kind: Pod
+    resources:
+      - app-workloads/pod-valid-spiffe-helper
+    result: pass
+  - isValidatingPolicy: true
+    policy: require-digest-and-registry
+    kind: Pod
+    resources:
+      - agent-sandboxes/pod-valid-index-docker-io
+    result: pass
+
+  # --- require-digest-and-registry (negative) ---
+  - isValidatingPolicy: true
+    policy: require-digest-and-registry
+    kind: Pod
+    resources:
+      - app-workloads/pod-bad-latest
+    result: fail
+  - isValidatingPolicy: true
+    policy: require-digest-and-registry
+    kind: Pod
+    resources:
+      - app-workloads/pod-bad-floating-tag
+    result: fail
+  - isValidatingPolicy: true
+    policy: require-digest-and-registry
+    kind: Pod
+    resources:
+      - app-workloads/pod-bad-registry
+    result: fail
+  - isValidatingPolicy: true
+    policy: require-digest-and-registry
+    kind: Pod
+    resources:
+      - app-workloads/pod-bad-initcontainer-tag
+    result: fail
+  - isValidatingPolicy: true
+    policy: require-digest-and-registry
+    kind: Pod
+    resources:
+      - app-workloads/pod-bad-ephemeralcontainer-tag
+    result: fail
+  - isValidatingPolicy: true
+    policy: require-digest-and-registry
+    kind: SandboxTemplate
+    resources:
+      - agent-sandboxes/sandboxtemplate-bad-tag
+    result: fail
+  - isValidatingPolicy: true
+    policy: require-digest-and-registry
+    kind: Pod
+    resources:
+      - app-workloads/pod-bad-image-volume
+    result: fail
+  - isValidatingPolicy: true
+    policy: require-digest-and-registry
+    kind: Pod
+    resources:
+      - app-workloads/pod-bad-spiffe-helper-prefix
+    result: fail
+  - isValidatingPolicy: true
+    policy: require-digest-and-registry
+    kind: Pod
+    resources:
+      - app-workloads/pod-bad-dockerhub-suffix-bypass
+    result: fail
+  - isValidatingPolicy: true
+    policy: require-digest-and-registry
+    kind: Pod
+    resources:
+      - app-workloads/pod-bad-dockerhub-shorthand
+    result: fail
+  - isValidatingPolicy: true
+    policy: require-digest-and-registry
+    kind: Pod
+    resources:
+      - app-workloads/pod-bad-registry-1-docker-io
+    result: fail
+  - isValidatingPolicy: true
+    policy: require-digest-and-registry
+    kind: Pod
+    resources:
+      - app-workloads/pod-bad-dockerhub-tag-and-digest
+    result: fail
+  - isValidatingPolicy: true
+    policy: require-digest-and-registry
+    kind: Pod
+    resources:
+      - app-workloads/pod-bad-spire-prefix
+    result: fail
+
+  # --- enforce-sandbox-hardening (positive) ---
+  - isValidatingPolicy: true
+    policy: enforce-sandbox-hardening
+    kind: Pod
+    resources:
+      - agent-sandboxes/pod-valid-digest
+    result: pass
+  - isValidatingPolicy: true
+    policy: enforce-sandbox-hardening
+    kind: SandboxTemplate
+    resources:
+      - agent-sandboxes/sandboxtemplate-valid
+    result: pass
+  - isValidatingPolicy: true
+    policy: enforce-sandbox-hardening
+    kind: Sandbox
+    resources:
+      - agent-sandboxes/sandbox-valid
+    result: pass
+  - isValidatingPolicy: true
+    policy: enforce-sandbox-hardening
+    kind: SandboxClaim
+    resources:
+      - agent-sandboxes/sandboxclaim-valid
+    result: pass
+
+  # --- enforce-sandbox-hardening (negative) ---
+  - isValidatingPolicy: true
+    policy: enforce-sandbox-hardening
+    kind: Pod
+    resources:
+      - agent-sandboxes/pod-bad-hardening
+    result: fail
+  - isValidatingPolicy: true
+    policy: enforce-sandbox-hardening
+    kind: SandboxTemplate
+    resources:
+      - agent-sandboxes/sandboxtemplate-bad-hardening
+    result: fail
+  - isValidatingPolicy: true
+    policy: enforce-sandbox-hardening
+    kind: SandboxClaim
+    resources:
+      - agent-sandboxes/sandboxclaim-bad-env
+    result: fail
+  - isValidatingPolicy: true
+    policy: enforce-sandbox-hardening
+    kind: SandboxClaim
+    resources:
+      - agent-sandboxes/sandboxclaim-bad-vct
+    result: fail

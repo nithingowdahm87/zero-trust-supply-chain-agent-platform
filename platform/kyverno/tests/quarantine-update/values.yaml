@@ -1,0 +1,12 @@
+apiVersion: cli.kyverno.io/v1alpha1
+kind: Values
+metadata:
+  name: quarantine-update-values
+namespaceSelector:
+  - name: agent-sandboxes
+    labels:
+      kubernetes.io/metadata.name: agent-sandboxes
+      app.kubernetes.io/part-of: zero-trust-agent-platform
+      app.kubernetes.io/component: ai-agent-sandbox
+globalValues:
+  request.operation: UPDATE

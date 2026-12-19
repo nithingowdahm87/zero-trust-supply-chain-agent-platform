@@ -1,0 +1,30 @@
+# Grounded against cilium.io/v2 CiliumNetworkPolicy (context7: /websites/cilium_io_en_stable).
+#
+# CRITICAL DESIGN INVARIANT:
+#   Cilium allow rules are additive, so an empty `egress: []` or `ingress: []`
+#   would NOT override `agent-egress-allowlist` or `orchestrator-mtls-contract`.
+#   Quarantine MUST use explicit `ingressDeny` and `egressDeny` matching `all`,
+#   which always take precedence over any allow rules.
+#
+# Triggered by Falcosidekick / Incident Automation applying:
+#   security.platform.io/quarantine=true
+# (see `platform/falco/runbooks/kill-switch-runbook.md` and `ClusterSPIFFEID`).
+apiVersion: cilium.io/v2
+kind: CiliumNetworkPolicy
+metadata:
+  name: quarantine-network-policy
+  namespace: agent-sandboxes
+  labels:
+    app.kubernetes.io/part-of: zero-trust-agent-platform
+    app.kubernetes.io/component: incident-containment
+spec:
+  description: "Immediately drop ALL ingress and egress for quarantined pods, overriding all allow rules."
+  endpointSelector:
+    matchLabels:
+      security.platform.io/quarantine: "true"
+  ingressDeny:
+    - fromEntities:
+        - all
+  egressDeny:
+    - toEntities:
+        - all

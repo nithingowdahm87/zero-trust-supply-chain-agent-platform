@@ -1,0 +1,50 @@
+# Grounded against cilium.io/v2 CiliumNetworkPolicy.
+# Directional mTLS contract between the `platform-system` control-plane
+# namespace (`orchestrator` / `tool-gateway`) and `agent-sandboxes` workloads on
+# TCP/8443, plus host-only kubelet HTTP probe access on TCP/8081.
+#
+# Application-layer authentication (SPIFFE SAN allowlist + TLS 1.3 mTLS) is enforced
+# using projected ED25519 credentials from `spiffe://zero-trust.agent.internal`.
+apiVersion: cilium.io/v2
+kind: CiliumNetworkPolicy
+metadata:
+  name: orchestrator-mtls-contract
+  namespace: agent-sandboxes
+  labels:
+    app.kubernetes.io/part-of: zero-trust-agent-platform
+    app.kubernetes.io/component: ai-agent-sandbox
+spec:
+  description: "Allow mutual-TLS TCP/8443 strictly between platform-system orchestrator/tool-gateway and ai-agent sandboxes, and host-only kubelet probes on TCP/8081."
+  endpointSelector:
+    matchLabels:
+      app.kubernetes.io/component: ai-agent-sandbox
+      app.kubernetes.io/name: ai-agent
+  ingress:
+    - fromEndpoints:
+        - matchLabels:
+            k8s:io.kubernetes.pod.namespace: platform-system
+            app.kubernetes.io/component: tool-gateway
+        - matchLabels:
+            k8s:io.kubernetes.pod.namespace: platform-system
+            app.kubernetes.io/component: orchestrator
+      toPorts:
+        - ports:
+            - port: "8443"
+              protocol: TCP
+    # Narrow kubelet liveness (/healthz) and readiness (/readyz) probe ingress:
+    # host entity only — blocks sibling sandboxes and remote namespaces.
+    - fromEntities:
+        - host
+      toPorts:
+        - ports:
+            - port: "8081"
+              protocol: TCP
+  egress:
+    - toEndpoints:
+        - matchLabels:
+            k8s:io.kubernetes.pod.namespace: platform-system
+            app.kubernetes.io/component: tool-gateway
+      toPorts:
+        - ports:
+            - port: "8443"
+              protocol: TCP

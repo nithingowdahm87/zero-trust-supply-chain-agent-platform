@@ -1,0 +1,26 @@
+apiVersion: v1
+kind: Pod
+metadata:
+  name: pod-bad-hardening
+  namespace: agent-sandboxes
+spec:
+  # Intentionally omits runtimeClassName: gvisor and sets automountServiceAccountToken: true
+  # while keeping container-level securityContext compliant with Trivy KSV checks so
+  # this negative fixture fails specifically on enforce-sandbox-hardening invariants.
+  automountServiceAccountToken: true
+  securityContext:
+    runAsNonRoot: true
+    runAsUser: 65532
+    runAsGroup: 65532
+    seccompProfile:
+      type: RuntimeDefault
+  containers:
+    - name: agent
+      image: docker.io/YOUR_DOCKERHUB_USER/zero-trust-agent@sha256:0000000000000000000000000000000000000000000000000000000000000000
+      securityContext:
+        allowPrivilegeEscalation: false
+        readOnlyRootFilesystem: true
+        runAsNonRoot: true
+        capabilities:
+          drop:
+            - ALL

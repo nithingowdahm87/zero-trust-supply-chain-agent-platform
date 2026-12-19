@@ -1,0 +1,27 @@
+# Kustomization for Falco rules and gVisor seccheck ConfigMaps (Layer 4).
+# NOTE: values.yaml is intentionally excluded from resources because it is a
+# Helm values file consumed by:
+#   helm upgrade --install falco falcosecurity/falco \
+#     --version 9.2.2 -n falco-system --create-namespace \
+#     -f platform/falco/values.yaml
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+
+namespace: falco-system
+
+labels:
+  - pairs:
+      app.kubernetes.io/part-of: zero-trust-agent-platform
+      app.kubernetes.io/component: runtime-detection
+    includeSelectors: false
+
+generatorOptions:
+  disableNameSuffixHash: true
+
+configMapGenerator:
+  - name: falco-agentic-covenants-rules
+    files:
+      - agentic-covenants-rules.yaml=rules/agentic-covenants-rules.yaml
+  - name: gvisor-seccheck-config
+    files:
+      - pod-init-config.json=seccheck/pod-init-config.json

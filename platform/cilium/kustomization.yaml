@@ -1,0 +1,10 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+
+# Note: `cilium-values.yaml` contains Helm chart values (not a Kubernetes manifest)
+# and is intentionally excluded from `resources:`.
+resources:
+  - default-deny-all.yaml
+  - agent-egress-allowlist.yaml
+  - orchestrator-mtls-contract.yaml
+  - quarantine-network-policy.yaml

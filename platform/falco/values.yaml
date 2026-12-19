@@ -1,0 +1,129 @@
+# Hardened Helm values for Falco (chart v9.2.2 / appVersion 0.45.2, >= 0.44+).
+# Grounded against upstream falcosecurity/charts/falco/values.yaml.
+#
+# CRITICAL FALCO 0.44+ COMPATIBILITY NOTES:
+# 1. Native `gvisor` engine (`driver.kind: gvisor` / `engine.kind: gvisor`)
+#    was REMOVED in Falco 0.44.0. This chart strictly uses `modern_ebpf`.
+# 2. Legacy gRPC output was REMOVED in Falco 0.44.0. Alerts are exported
+#    exclusively as structured JSON over HTTP (`falco.http_output`) to
+#    Falcosidekick, which forwards over mTLS to the Incident Automation webhook.
+#
+# HOST eBPF vs gVISOR SENTRY BLIND SPOT:
+# `modern_ebpf` monitors the HOST Linux kernel — covering `runc` control-plane
+# pods (`platform-system`) and host-side `runsc` Sentry/Gofer syscalls. It does
+# NOT inspect guest syscalls emulated inside gVisor's userspace Sentry.
+# Compensating control: enable gVisor `seccheck` (`seccheck/pod-init-config.json`)
+# on `runsc` nodes to stream inner-sandbox `container/start`, `syscall/openat`,
+# `syscall/execve`, and `syscall/connect` events to the forensic audit collector.
+
+driver:
+  enabled: true
+  kind: modern_ebpf
+  sysfsMountPath: "/sys/kernel"
+  modernEbpf:
+    # Run with bounded Linux capabilities instead of privileged: true.
+    # Capabilities: CAP_SYS_RESOURCE, CAP_BPF, CAP_PERFMON, CAP_SYS_PTRACE.
+    leastPrivileged: true
+    bufSizePreset: 4
+    dropFailedExit: false
+    cpusForEachBuffer: 2
+
+tty: true
+
+# Tolerate tainted gvisor-sandbox nodes so Falco monitors host-side runsc activity.
+tolerations:
+  - key: "sandbox.zero-trust.io/runtime"
+    operator: "Equal"
+    value: "gvisor"
+    effect: "NoSchedule"
+
+resources:
+  requests:
+    cpu: 100m
+    memory: 256Mi
+  limits:
+    cpu: 500m
+    memory: 512Mi
+
+falco:
+  # Required for Falcosidekick and structured SIEM/webhook ingestion.
+  json_output: true
+  json_include_output_property: true
+  json_include_tags_property: true
+  log_stderr: true
+  log_syslog: false
+  log_level: info
+  priority: warning
+  # Note: Falco 0.44+ uses engine.kind: modern_ebpf (aligned with driver.kind above).
+  # HTTP JSON output to Falcosidekick (gRPC output removed in Falco 0.44.0).
+  #
+  # TRUST BOUNDARY NOTE (intra-namespace plaintext HTTP):
+  # Falco -> Falcosidekick uses cluster-internal plaintext HTTP strictly within
+  # `falco-system:2801` to avoid self-signed cert bootstrap failures (Falco's
+  # `http_output` rejects untrusted/self-signed TLS certs). In live clusters,
+  # restrict ingress to `falcosidekick:2801` to Falco DaemonSet pods via a
+  # `CiliumNetworkPolicy` — or enable `http_output.mtls: true` with a
+  # CA-verified certificate (`ca_cert`) issued by SPIRE/cert-manager.
+  # Outbound Falcosidekick -> Incident Automation traffic MUST use verified
+  # HTTPS/mTLS (`webhook.checkcert: true`).
+  http_output:
+    enabled: true
+    url: "http://falcosidekick.falco-system.svc.cluster.local:2801/"
+    user_agent: "falcosecurity/falco"
+    insecure: false
+  rules_files:
+    - /etc/falco/falco_rules.yaml
+    - /etc/falco/rules.d
+  # Mount the rendered ConfigMap from platform/falco/kustomization.yaml in live
+  # deployments via extra.volumes / extra.volumeMounts (or inline customRules).
+  webserver:
+    enabled: true
+    listen_port: 8765
+    k8s_healthz_endpoint: /healthz
+
+extra:
+  volumes:
+    - name: agentic-covenants-rules
+      configMap:
+        name: falco-agentic-covenants-rules
+  volumeMounts:
+    - name: agentic-covenants-rules
+      mountPath: /etc/falco/rules.d/agentic-covenants-rules.yaml
+      subPath: agentic-covenants-rules.yaml
+      readOnly: true
+
+falcosidekick:
+  enabled: true
+  replicaCount: 2
+  # Interface contract: forward deduped HTTP JSON alerts over mTLS to the
+  # Incident Automation webhook (which patches security.platform.io/quarantine=true).
+  config:
+    webhook:
+      address: "https://incident-automation.platform-system.svc.cluster.local:8443/v1/falco-alert"
+      minimumpriority: "warning"
+      checkcert: true
+      customheaders: "X-Alert-Source:falco-modern-ebpf"
+    # Optional forensic archival hook (S3 WORM bucket via EKS Pod Identity in live cluster).
+    extraenv: []
+  resources:
+    requests:
+      cpu: 50m
+      memory: 64Mi
+    limits:
+      cpu: 200m
+      memory: 128Mi
+  podSecurityContext:
+    runAsNonRoot: true
+    runAsUser: 65532
+    runAsGroup: 65532
+    fsGroup: 65532
+    seccompProfile:
+      type: RuntimeDefault
+  securityContext:
+    allowPrivilegeEscalation: false
+    readOnlyRootFilesystem: true
+    runAsNonRoot: true
+    runAsUser: 65532
+    capabilities:
+      drop:
+        - ALL

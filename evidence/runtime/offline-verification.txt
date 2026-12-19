@@ -1,0 +1,96 @@
+=== Track 4 Offline Verification ===
+Date (UTC): 2026-12-18T17:14:03Z
+kubectl: v1.35.0
+trivy:   Version: 0.77.0
+jq:      jq-1.8.1
+
+--- [1/7] Kustomize render + Trivy config scan (HIGH,CRITICAL) ---
+Scanning rendered manifest for platform/tetragon (352 lines)...
+2026-12-18T17:14:04Z	INFO	[misconfig] Misconfiguration scanning is enabled
+2026-12-18T17:14:04Z	INFO	[checks-client] Using existing checks from cache	path="/home/nithi/.cache/trivy/policy/content"
+2026-12-18T17:14:06Z	INFO	Detected config files	num=1
+
+Report Summary
+
+┌─────────────────────┬────────────┬───────────────────┐
+│       Target        │    Type    │ Misconfigurations │
+├─────────────────────┼────────────┼───────────────────┤
+│ tmp.31wf0HlSqE.yaml │ kubernetes │         0         │
+└─────────────────────┴────────────┴───────────────────┘
+Legend:
+- '-': Not scanned
+- '0': Clean (no security findings detected)
+
+PASS: kustomize + trivy config platform/tetragon
+Scanning rendered manifest for platform/falco (389 lines)...
+2026-12-18T17:14:06Z	INFO	[misconfig] Misconfiguration scanning is enabled
+2026-12-18T17:14:06Z	INFO	[checks-client] Using existing checks from cache	path="/home/nithi/.cache/trivy/policy/content"
+2026-12-18T17:14:08Z	INFO	Detected config files	num=1
+
+Report Summary
+
+┌─────────────────────┬────────────┬───────────────────┐
+│       Target        │    Type    │ Misconfigurations │
+├─────────────────────┼────────────┼───────────────────┤
+│ tmp.kGSvleNjNH.yaml │ kubernetes │         0         │
+└─────────────────────┴────────────┴───────────────────┘
+Legend:
+- '-': Not scanned
+- '0': Clean (no security findings detected)
+
+PASS: kustomize + trivy config platform/falco
+Scanning rendered manifest for platform/spire (414 lines)...
+2026-12-18T17:14:08Z	INFO	[misconfig] Misconfiguration scanning is enabled
+2026-12-18T17:14:08Z	INFO	[checks-client] Using existing checks from cache	path="/home/nithi/.cache/trivy/policy/content"
+2026-12-18T17:14:10Z	INFO	Detected config files	num=1
+
+Report Summary
+
+┌─────────────────────┬────────────┬───────────────────┐
+│       Target        │    Type    │ Misconfigurations │
+├─────────────────────┼────────────┼───────────────────┤
+│ tmp.XhrcgPFccM.yaml │ kubernetes │         0         │
+└─────────────────────┴────────────┴───────────────────┘
+Legend:
+- '-': Not scanned
+- '0': Clean (no security findings detected)
+
+PASS: kustomize + trivy config platform/spire
+Scanning rendered manifest for platform/spire/fallback-csi-overlay (98 lines)...
+2026-12-18T17:14:11Z	INFO	[misconfig] Misconfiguration scanning is enabled
+2026-12-18T17:14:11Z	INFO	[checks-client] Using existing checks from cache	path="/home/nithi/.cache/trivy/policy/content"
+2026-12-18T17:14:12Z	INFO	Detected config files	num=1
+
+Report Summary
+
+┌─────────────────────┬────────────┬───────────────────┐
+│       Target        │    Type    │ Misconfigurations │
+├─────────────────────┼────────────┼───────────────────┤
+│ tmp.7VEck6Cswy.yaml │ kubernetes │         0         │
+└─────────────────────┴────────────┴───────────────────┘
+Legend:
+- '-': Not scanned
+- '0': Clean (no security findings detected)
+
+PASS: kustomize + trivy config platform/spire/fallback-csi-overlay
+
+--- [2/7] kubectl apply --dry-run=client --validate=false -k ---
+SKIP: No kube-apiserver reachable in offline environment; kubectl v1.35 apply --dry-run=client requires API discovery. Run with live kubeconfig (or REQUIRE_CLUSTER=1) in Phase 4.
+
+--- [3/7] YAML syntax & Falco rule schema validation ---
+PASS: Parsed 18 YAML files cleanly
+PASS: Validated 7 Falco rules schema (required keys + syslog priorities)
+
+--- [4/7] Forbidden pattern scan (:latest, PRIVATE KEY, aws_access_key_id, slsa-github-generator) ---
+PASS: zero forbidden patterns
+
+--- [5/7] Falco 0.44+ driver/engine guard (no removed gvisor engine) ---
+PASS: Falco uses modern_ebpf (no removed gvisor engine)
+
+--- [6/7] Falco 0.44+ output guard (HTTP JSON enabled, no gRPC output enabled) ---
+PASS: Falco HTTP JSON output enabled; no gRPC output enabled
+
+--- [7/7] gVisor seccheck JSON validation ---
+PASS: platform/falco/seccheck/pod-init-config.json is valid JSON
+
+=== ALL TRACK 4 OFFLINE GATES PASSED (exit 0) ===

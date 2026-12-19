@@ -1,0 +1,91 @@
+# Grounded against spiffe/spire-controller-manager spire.spiffe.io/v1alpha1
+# ClusterSPIFFEID CRD (docs/clusterspiffeid-crd.md).
+#
+# Unique per-sandbox SPIFFE IDs include `.PodMeta.Name` so the Incident
+# Automation kill-switch can revoke a single compromised sandbox via the
+# gateway dynamic denylist ConfigMap without affecting sibling sandboxes (T-08).
+#
+# Declarative quarantine exclusion (T-14):
+# Setting `security.platform.io/quarantine=true` on a pod immediately excludes
+# it from ClusterSPIFFEID matching — zero imperative cluster-wide policy edits
+# are performed during an incident.
+apiVersion: spire.spiffe.io/v1alpha1
+kind: ClusterSPIFFEID
+metadata:
+  name: agent-sandbox-workloads
+  labels:
+    app.kubernetes.io/part-of: zero-trust-agent-platform
+    app.kubernetes.io/component: workload-identity
+  annotations:
+    security.platform.io/threat-ids: "T-08,T-14"
+spec:
+  className: zero-trust-spire
+  spiffeIDTemplate: "spiffe://zero-trust.agent.internal/ns/{{ .PodMeta.Namespace }}/sandbox/{{ .PodMeta.Name }}"
+  ttl: "1h"
+  fallback: false
+  autoPopulateDNSNames: false
+  namespaceSelector:
+    matchLabels:
+      kubernetes.io/metadata.name: agent-sandboxes
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/part-of: zero-trust-agent-platform
+      app.kubernetes.io/component: ai-agent-sandbox
+    matchExpressions:
+      - key: security.platform.io/quarantine
+        operator: NotIn
+        values:
+          - "true"
+  workloadSelectorTemplates:
+    - "k8s:ns:{{ .PodMeta.Namespace }}"
+    - "k8s:pod-label:app.kubernetes.io/component:ai-agent-sandbox"
+---
+apiVersion: spire.spiffe.io/v1alpha1
+kind: ClusterSPIFFEID
+metadata:
+  name: platform-orchestrator
+  labels:
+    app.kubernetes.io/part-of: zero-trust-agent-platform
+    app.kubernetes.io/component: orchestrator
+spec:
+  className: zero-trust-spire
+  spiffeIDTemplate: "spiffe://zero-trust.agent.internal/ns/{{ .PodMeta.Namespace }}/sa/{{ .PodSpec.ServiceAccountName }}/role/orchestrator"
+  ttl: "1h"
+  fallback: false
+  namespaceSelector:
+    matchLabels:
+      kubernetes.io/metadata.name: platform-system
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/part-of: zero-trust-agent-platform
+      app.kubernetes.io/component: orchestrator
+    matchExpressions:
+      - key: security.platform.io/quarantine
+        operator: NotIn
+        values:
+          - "true"
+---
+apiVersion: spire.spiffe.io/v1alpha1
+kind: ClusterSPIFFEID
+metadata:
+  name: platform-tool-gateway
+  labels:
+    app.kubernetes.io/part-of: zero-trust-agent-platform
+    app.kubernetes.io/component: tool-gateway
+spec:
+  className: zero-trust-spire
+  spiffeIDTemplate: "spiffe://zero-trust.agent.internal/ns/{{ .PodMeta.Namespace }}/sa/{{ .PodSpec.ServiceAccountName }}/role/tool-gateway"
+  ttl: "1h"
+  fallback: false
+  namespaceSelector:
+    matchLabels:
+      kubernetes.io/metadata.name: platform-system
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/part-of: zero-trust-agent-platform
+      app.kubernetes.io/component: tool-gateway
+    matchExpressions:
+      - key: security.platform.io/quarantine
+        operator: NotIn
+        values:
+          - "true"

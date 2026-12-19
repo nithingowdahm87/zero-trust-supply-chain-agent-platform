@@ -1,0 +1,66 @@
+# Cilium Helm values for Amazon EKS v1.35 in native ENI mode with L7 DNS/FQDN proxy.
+# Grounded against Cilium v1.20.x Helm Reference (context7: /websites/cilium_io_en_stable).
+#
+# Deployment command (pinned chart version — verify latest stable patch before live apply):
+#   helm upgrade --install cilium cilium/cilium --version 1.20.5 \
+#     --namespace kube-system \
+#     -f platform/cilium/cilium-values.yaml \
+#     --set k8sServiceHost=<PRIVATE_EKS_API_HOST> \
+#     --set k8sServicePort=443
+
+# Native EKS ENI mode — no AWS VPC CNI chaining conflicts with L7 DNS proxy.
+cni:
+  chainingMode: none
+  exclusive: true
+
+routingMode: native
+
+ipam:
+  mode: eni
+
+eni:
+  enabled: true
+
+# Replace kube-proxy with Cilium eBPF service load balancing.
+kubeProxyReplacement: true
+
+# Required for L7 DNS inspection and `toFQDNs` enforcement.
+l7Proxy: true
+
+dnsProxy:
+  enableDnsCompression: true
+  # Maps to agent flag `--tofqdns-dns-reject-response-code=refused`.
+  # Returning REFUSED immediately rejects disallowed DNS names (e.g., evil.example).
+  dnsRejectResponseCode: "refused"
+
+# Enforce network policies strictly (deny unmatched traffic when any policy selects a pod).
+policyEnforcementMode: default
+
+# EKS Pod Identity supplies EC2 ENI permissions to `kube-system/cilium-operator`.
+operator:
+  replicas: 2
+  rollOutPods: true
+
+# Enable Hubble observability & Relay for audit evidence of ALLOW/DROP verdicts.
+hubble:
+  enabled: true
+  relay:
+    enabled: true
+    replicas: 1
+  metrics:
+    enabled:
+      - dns
+      - drop
+      - tcp
+      - flow
+      - policy:sourceContext=workload|identity;destinationContext=workload|identity
+  ui:
+    enabled: false
+
+# Avoid host-level DNS bypasses / enforce strict socket LB behavior.
+socketLB:
+  enabled: true
+  hostNamespaceOnly: true
+
+bpf:
+  masquerade: true
