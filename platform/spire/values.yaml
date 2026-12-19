@@ -112,3 +112,8 @@ spire-agent:
 # certificates.k8s.io/v1beta1 PodCertificateRequest support.
 spiffe-csi-driver:
   enabled: false
+
+# Disabled because it depends on csi.spiffe.io; primary identity delivery uses
+# Kubernetes v1.35 PodCertificateRequest (certificates.k8s.io/v1beta1).
+spiffe-oidc-discovery-provider:
+  enabled: false

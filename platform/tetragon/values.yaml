@@ -54,6 +54,8 @@ tetragon:
         - SYS_PTRACE
         - SYS_ADMIN
         - NET_ADMIN
+        - DAC_OVERRIDE
+        - FOWNER
 
 export:
   mode: "stdout"

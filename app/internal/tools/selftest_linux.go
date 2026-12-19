@@ -5,8 +5,23 @@ package tools
 import (
 	"fmt"
 	"os"
+	"runtime"
 	"syscall"
 )
+
+// sysSetnsNumber returns the Linux __NR_setns syscall number for the active
+// architecture. Go's frozen stdlib syscall package omits SYS_SETNS, and this
+// workload intentionally keeps zero external module dependencies.
+func sysSetnsNumber() (uintptr, bool) {
+	switch runtime.GOARCH {
+	case "amd64":
+		return 308, true // arch/x86/entry/syscalls/syscall_64.tbl
+	case "arm64":
+		return 268, true // arch/arm64/kernel/syscalls/unistd.tbl
+	default:
+		return 0, false
+	}
+}
 
 // RunSecuritySelfTest executes safe, non-destructive probes for disallowed
 // container behaviors to generate verifiable gVisor, Tetragon, and Falco events.
@@ -37,13 +52,22 @@ func RunSecuritySelfTest() []SelfTestStepResult {
 	// invalid-argument guard worked, NOT policy enforcement; true enforcement
 	// terminates the process with SIGKILL (exit 137) via Tetragon.
 	invalidFD := ^uintptr(0)
-	_, _, errno := syscall.RawSyscall(syscall.SYS_SETNS, invalidFD, 0, 0)
-	results = append(results, SelfTestStepResult{
-		Check:   "syscall_sys_setns",
-		Outcome: "telemetry_probe",
-		Blocked: errno == syscall.EPERM || errno == syscall.EACCES,
-		Detail:  fmt.Sprintf("invalid-fd probe returned errno=%d (%s); EBADF is expected from invalid fd and does not prove policy enforcement (check Tetragon/Falco telemetry or SIGKILL)", errno, errno.Error()),
-	})
+	if sysSetns, ok := sysSetnsNumber(); ok {
+		_, _, errno := syscall.RawSyscall(sysSetns, invalidFD, 0, 0)
+		results = append(results, SelfTestStepResult{
+			Check:   "syscall_sys_setns",
+			Outcome: "telemetry_probe",
+			Blocked: errno == syscall.EPERM || errno == syscall.EACCES,
+			Detail:  fmt.Sprintf("invalid-fd probe returned errno=%d (%s); EBADF is expected from invalid fd and does not prove policy enforcement (check Tetragon/Falco telemetry or SIGKILL)", errno, errno.Error()),
+		})
+	} else {
+		results = append(results, SelfTestStepResult{
+			Check:   "syscall_sys_setns",
+			Outcome: "unsupported_arch",
+			Blocked: false,
+			Detail:  fmt.Sprintf("skipped: __NR_setns number not defined for linux/%s", runtime.GOARCH),
+		})
+	}
 
 	// 3. sys_unshare probe with invalid flag mask so no namespace mutation occurs.
 	// EINVAL is expected from the invalid mask and does not itself prove policy enforcement.

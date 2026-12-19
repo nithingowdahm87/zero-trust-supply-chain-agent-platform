@@ -37,9 +37,10 @@ FALCO_CHART_VERSION="${FALCO_CHART_VERSION:-9.2.2}"             # appVersion 0.4
 SPIRE_CRDS_CHART_VERSION="${SPIRE_CRDS_CHART_VERSION:-0.6.1}"
 SPIRE_CHART_VERSION="${SPIRE_CHART_VERSION:-0.31.1}"
 
-GVISOR_RELEASE="${GVISOR_RELEASE:-latest}"
-RUNSC_SHA256="${RUNSC_SHA256:-}"
-SHIM_SHA256="${SHIM_SHA256:-}"
+# Pinned gVisor release tarball (contains runsc, containerd-shim-runsc-v1, and gvisor-bin/).
+GVISOR_RELEASE="${GVISOR_RELEASE:-release-20261214.0}"
+GVISOR_X86_64_SHA256="${GVISOR_X86_64_SHA256:-b5bd0807826324586e85176de56cecbcd19ef8504fa406f063336c91921c191e}"
+GVISOR_AARCH64_SHA256="${GVISOR_AARCH64_SHA256:-2d29d9f370685c7c16409392a293432075e65e76cbf8ac1f2179c6ce12b6118b}"
 
 log() {
   printf '\n[%s] %s\n' "$(date -u +%H:%M:%SZ)" "$*"
@@ -52,7 +53,7 @@ require_bin() {
   fi
 }
 
-for bin in docker kind kubectl helm curl jq sha256sum; do
+for bin in docker kind kubectl helm curl jq sha256sum python3; do
   require_bin "$bin"
 done
 
@@ -83,45 +84,46 @@ fi
 log "Target gVisor worker node: ${GVISOR_NODE}"
 
 # ---------------------------------------------------------------------------
-# 2. Install gVisor (runsc + containerd-shim-runsc-v1, platform=systrap)
+# 2. Install gVisor (runsc + containerd-shim-runsc-v1 + gvisor-bin/, platform=systrap)
 # ---------------------------------------------------------------------------
 log "Installing gVisor (${GVISOR_RELEASE}, platform=systrap) inside '${GVISOR_NODE}'..."
 
 ARCH="$(uname -m)"
-if [[ "${ARCH}" != "x86_64" && "${ARCH}" != "aarch64" ]]; then
+if [[ "${ARCH}" == "x86_64" ]]; then
+  GVISOR_EXPECTED_SHA256="${GVISOR_X86_64_SHA256}"
+elif [[ "${ARCH}" == "aarch64" ]]; then
+  GVISOR_EXPECTED_SHA256="${GVISOR_AARCH64_SHA256}"
+else
   echo "ERROR: Unsupported architecture '${ARCH}' for gVisor download." >&2
   exit 1
 fi
-GVISOR_BASE_URL="https://storage.googleapis.com/gvisor/releases/release/${GVISOR_RELEASE}/${ARCH}"
+
+GVISOR_ASSET="gvisor-${ARCH}.tar.bz2"
+GVISOR_URL="https://github.com/gvisor/gvisor/releases/download/${GVISOR_RELEASE}/${GVISOR_ASSET}"
 
 if docker exec "${GVISOR_NODE}" test -x /usr/local/bin/runsc \
-  && docker exec "${GVISOR_NODE}" test -x /usr/local/bin/containerd-shim-runsc-v1; then
+  && docker exec "${GVISOR_NODE}" test -x /usr/local/bin/containerd-shim-runsc-v1 \
+  && docker exec "${GVISOR_NODE}" test -d /usr/local/bin/gvisor-bin; then
   log "gVisor binaries already installed in '${GVISOR_NODE}'; verifying containerd config."
 else
   TMP_DIR="$(mktemp -d)"
   trap 'rm -rf "${TMP_DIR}"' EXIT
 
-  curl -fsSL --retry 3 "${GVISOR_BASE_URL}/runsc" -o "${TMP_DIR}/runsc"
-  curl -fsSL --retry 3 "${GVISOR_BASE_URL}/runsc.sha512" -o "${TMP_DIR}/runsc.sha512"
-  curl -fsSL --retry 3 "${GVISOR_BASE_URL}/containerd-shim-runsc-v1" -o "${TMP_DIR}/containerd-shim-runsc-v1"
-  curl -fsSL --retry 3 "${GVISOR_BASE_URL}/containerd-shim-runsc-v1.sha512" -o "${TMP_DIR}/containerd-shim-runsc-v1.sha512"
+  curl -fsSL --retry 3 "${GVISOR_URL}" -o "${TMP_DIR}/${GVISOR_ASSET}"
+  echo "${GVISOR_EXPECTED_SHA256}  ${TMP_DIR}/${GVISOR_ASSET}" | sha256sum -c -
 
-  if [[ -n "${RUNSC_SHA256}" && -n "${SHIM_SHA256}" ]]; then
-    echo "${RUNSC_SHA256}  ${TMP_DIR}/runsc" | sha256sum -c -
-    echo "${SHIM_SHA256}  ${TMP_DIR}/containerd-shim-runsc-v1" | sha256sum -c -
-  elif [[ "${ALLOW_UPSTREAM_SHA512_ONLY:-false}" == "true" ]]; then
-    log "WARNING: ALLOW_UPSTREAM_SHA512_ONLY=true; verifying upstream SHA-512 checksums and printing SHA-256 digests:"
-    (cd "${TMP_DIR}" && sha512sum -c runsc.sha512 && sha512sum -c containerd-shim-runsc-v1.sha512)
-    sha256sum "${TMP_DIR}/runsc" "${TMP_DIR}/containerd-shim-runsc-v1"
-  else
-    echo "ERROR: Set pinned RUNSC_SHA256 and SHIM_SHA256 for independent SHA-256 verification" >&2
-    echo "       (or pass ALLOW_UPSTREAM_SHA512_ONLY=true for initial local bootstrap to print digests)." >&2
-    exit 1
-  fi
+  mkdir -p "${TMP_DIR}/extract"
+  python3 -c '
+import sys, tarfile
+archive, dest = sys.argv[1], sys.argv[2]
+with tarfile.open(archive, "r:bz2") as tf:
+    tf.extractall(dest, filter="tar")
+' "${TMP_DIR}/${GVISOR_ASSET}" "${TMP_DIR}/extract"
 
-  chmod 0755 "${TMP_DIR}/runsc" "${TMP_DIR}/containerd-shim-runsc-v1"
-  docker cp "${TMP_DIR}/runsc" "${GVISOR_NODE}:/usr/local/bin/runsc"
-  docker cp "${TMP_DIR}/containerd-shim-runsc-v1" "${GVISOR_NODE}:/usr/local/bin/containerd-shim-runsc-v1"
+  chmod 0755 "${TMP_DIR}/extract/runsc" "${TMP_DIR}/extract/containerd-shim-runsc-v1"
+  docker cp "${TMP_DIR}/extract/runsc" "${GVISOR_NODE}:/usr/local/bin/runsc"
+  docker cp "${TMP_DIR}/extract/containerd-shim-runsc-v1" "${GVISOR_NODE}:/usr/local/bin/containerd-shim-runsc-v1"
+  docker cp "${TMP_DIR}/extract/gvisor-bin" "${GVISOR_NODE}:/usr/local/bin/gvisor-bin"
   rm -rf "${TMP_DIR}"
   trap - EXIT
 fi
@@ -142,19 +144,23 @@ if [ ! -f /etc/containerd/runsc.toml ] || [ "$(cat /etc/containerd/runsc.toml)" 
   RESTART_NEEDED=1
 fi
 
-if ! grep -qE "^version = 3$" /etc/containerd/config.toml; then
-  echo "ERROR: Expected containerd config version = 3 in /etc/containerd/config.toml" >&2
+if grep -qE "^version = 3$" /etc/containerd/config.toml; then
+  CRI_PLUGIN="io.containerd.cri.v1.runtime"
+elif grep -qE "^version = 2$" /etc/containerd/config.toml; then
+  CRI_PLUGIN="io.containerd.grpc.v1.cri"
+else
+  echo "ERROR: Unsupported or missing containerd config version in /etc/containerd/config.toml" >&2
   exit 1
 fi
 
-# Register runsc runtime in containerd 2.x (config version = 3) if not present.
+# Register runsc runtime using the matching containerd CRI plugin table path.
 if ! grep -q "runtimes.runsc" /etc/containerd/config.toml; then
   cat <<EOF >>/etc/containerd/config.toml
 
-[plugins."io.containerd.cri.v1.runtime".containerd.runtimes.runsc]
+[plugins."${CRI_PLUGIN}".containerd.runtimes.runsc]
   runtime_type = "io.containerd.runsc.v1"
 
-[plugins."io.containerd.cri.v1.runtime".containerd.runtimes.runsc.options]
+[plugins."${CRI_PLUGIN}".containerd.runtimes.runsc.options]
   TypeUrl = "io.containerd.runsc.v1.options"
   ConfigPath = "/etc/containerd/runsc.toml"
 EOF

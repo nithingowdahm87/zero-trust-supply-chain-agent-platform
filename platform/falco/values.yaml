@@ -54,6 +54,9 @@ falco:
   log_syslog: false
   log_level: info
   priority: warning
+  # Disable inotify config watcher (prevents WSL2/Kind max_user_instances failure
+  # and avoids dynamic runtime config reload in immutable clusters).
+  watch_config_files: false
   # Note: Falco 0.44+ uses engine.kind: modern_ebpf (aligned with driver.kind above).
   # HTTP JSON output to Falcosidekick (gRPC output removed in Falco 0.44.0).
   #
@@ -91,6 +94,13 @@ extra:
       mountPath: /etc/falco/rules.d/agentic-covenants-rules.yaml
       subPath: agentic-covenants-rules.yaml
       readOnly: true
+
+falcoctl:
+  artifact:
+    install:
+      enabled: false
+    follow:
+      enabled: false
 
 falcosidekick:
   enabled: true
