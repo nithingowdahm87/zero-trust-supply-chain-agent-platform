@@ -1,0 +1,348 @@
+# Phase 4A Live Cryptographic Verification Evidence
+Date (UTC): 2026-12-19T17:56:19Z
+Commit: b052a7c7480f5d26ddd44afff4f8b031090ea227
+GitHub Actions Run (CI): 50519842386
+GitHub Actions Run (Build/Sign/Attest): 50519842385
+Image Reference: docker.io/nithingowdahm87/zero-trust-agent@sha256:72916ff40241110a6ac8cf71482592d39dd88774518f35cd1fc919454f4f6098
+gh version: gh version 2.108.0 (2026-12-16) (checksum-verified scratch binary; system /usr/bin/gh is 2.46.0)
+cosign version: GitVersion:    v3.1.7
+trivy version: Version: 0.77.0
+syft version: syft 1.57.2
+
+=== [1/4] gh attestation verify (SLSA build provenance) ===
++ gh attestation verify oci://docker.io/nithingowdahm87/zero-trust-agent@sha256:72916ff40241110a6ac8cf71482592d39dd88774518f35cd1fc919454f4f6098 --repo nithingowdahm87/zero-trust-supply-chain-agent-platform --signer-workflow nithingowdahm87/zero-trust-supply-chain-agent-platform/.github/workflows/build-sign-attest.yml --source-ref refs/heads/main --predicate-type https://slsa.dev/provenance/v1
+EXIT_CODE: 0
+
+=== [2/4] gh attestation verify (SPDX SBOM predicate) ===
++ gh attestation verify oci://docker.io/nithingowdahm87/zero-trust-agent@sha256:72916ff40241110a6ac8cf71482592d39dd88774518f35cd1fc919454f4f6098 --repo nithingowdahm87/zero-trust-supply-chain-agent-platform --signer-workflow nithingowdahm87/zero-trust-supply-chain-agent-platform/.github/workflows/build-sign-attest.yml --source-ref refs/heads/main --predicate-type https://spdx.dev/Document
+EXIT_CODE: 0
+
+=== [3/4] cosign verify (keyless Fulcio/Rekor, pinned issuer + identity regexp) ===
++ cosign verify --certificate-oidc-issuer https://token.actions.githubusercontent.com --certificate-identity-regexp '^https://github\.com/nithingowdahm87/zero-trust-supply-chain-agent-platform/\.github/workflows/build-sign-attest\.yml@refs/heads/main$' docker.io/nithingowdahm87/zero-trust-agent@sha256:72916ff40241110a6ac8cf71482592d39dd88774518f35cd1fc919454f4f6098
+
+Verification for index.docker.io/nithingowdahm87/zero-trust-agent@sha256:72916ff40241110a6ac8cf71482592d39dd88774518f35cd1fc919454f4f6098 --
+The following checks were performed on each of these signatures:
+  - The cosign claims were validated
+  - Existence of the claims in the transparency log was verified offline
+  - The code-signing certificate was verified using trusted certificate authority certificates
+
+[{"critical":{"identity":{"docker-reference":"index.docker.io/nithingowdahm87/zero-trust-agent@sha256:72916ff40241110a6ac8cf71482592d39dd88774518f35cd1fc919454f4f6098"},"image":{"docker-manifest-digest":"sha256:72916ff40241110a6ac8cf71482592d39dd88774518f35cd1fc919454f4f6098"},"type":"https://sigstore.dev/cosign/sign/v1"},"optional":{}}]
+EXIT_CODE: 0
+
+=== [4/4] scripts/verify-supply-chain.sh --online ===
++ ./scripts/verify-supply-chain.sh --online docker.io/nithingowdahm87/zero-trust-agent@sha256:72916ff40241110a6ac8cf71482592d39dd88774518f35cd1fc919454f4f6098
+Supply Chain Verification — 2026-12-19T17:56:56Z
+Repository: /home/nithi/zero-trust-supply-chain-agent-platform
+
+=== [actionlint] ===
++ actionlint
+STATUS: PASS (actionlint)
+
+=== [zizmor-pedantic] ===
++ zizmor --persona=pedantic .github/workflows
+ INFO zizmor: 🌈 zizmor v1.33.1
+ WARN audit: zizmor: zizmor is running in offline mode by default; some audits and auto-fixes will not be available. see https://docs.zizmor.sh/usage/#operating-modes for details
+ INFO audit: zizmor: 🌈 completed .github/workflows/build-sign-attest.yml
+ INFO audit: zizmor: 🌈 completed .github/workflows/ci-security.yml
+ INFO audit: zizmor: 🌈 completed .github/workflows/promote-digest.yml
+No findings to report. Good job! (2 suppressed)
+STATUS: PASS (zizmor-pedantic)
+
+=== [trivy-config:app] ===
++ trivy config --exit-code 1 --severity HIGH,CRITICAL app
+2026-12-19T17:56:56Z	INFO	[misconfig] Misconfiguration scanning is enabled
+2026-12-19T17:56:56Z	INFO	[checks-client] Using existing checks from cache	path="/home/nithi/.cache/trivy/policy/content"
+2026-12-19T17:56:58Z	INFO	Detected config files	num=1
+
+Report Summary
+
+┌────────────┬────────────┬───────────────────┐
+│   Target   │    Type    │ Misconfigurations │
+├────────────┼────────────┼───────────────────┤
+│ Dockerfile │ dockerfile │         0         │
+└────────────┴────────────┴───────────────────┘
+Legend:
+- '-': Not scanned
+- '0': Clean (no security findings detected)
+
+STATUS: PASS (trivy-config:app)
+
+=== [trivy-config:.github] ===
++ trivy config --exit-code 1 --severity HIGH,CRITICAL .github
+2026-12-19T17:56:58Z	INFO	[misconfig] Misconfiguration scanning is enabled
+2026-12-19T17:56:58Z	INFO	[checks-client] Using existing checks from cache	path="/home/nithi/.cache/trivy/policy/content"
+2026-12-19T17:56:59Z	INFO	Detected config files	num=0
+2026-12-19T17:56:59Z	WARN	[report] Supported files for scanner(s) not found.	scanners=[misconfig]
+
+Report Summary
+
+┌────────┬──────┬───────────────────┐
+│ Target │ Type │ Misconfigurations │
+├────────┼──────┼───────────────────┤
+│   -    │  -   │         -         │
+└────────┴──────┴───────────────────┘
+Legend:
+- '-': Not scanned
+- '0': Clean (no security findings detected)
+
+STATUS: PASS (trivy-config:.github)
+
+=== [trivy-config:platform/kyverno] ===
++ trivy config --exit-code 1 --severity HIGH,CRITICAL platform/kyverno
+2026-12-19T17:56:59Z	INFO	[misconfig] Misconfiguration scanning is enabled
+2026-12-19T17:56:59Z	INFO	[checks-client] Using existing checks from cache	path="/home/nithi/.cache/trivy/policy/content"
+2026-12-19T17:57:01Z	INFO	Detected config files	num=36
+
+Report Summary
+
+┌───────────────────────────────────────────────────────┬────────────┬───────────────────┐
+│                        Target                         │    Type    │ Misconfigurations │
+├───────────────────────────────────────────────────────┼────────────┼───────────────────┤
+│ policies/enforce-sandbox-hardening.yaml               │ kubernetes │         0         │
+├───────────────────────────────────────────────────────┼────────────┼───────────────────┤
+│ policies/require-digest-and-registry.yaml             │ kubernetes │         0         │
+├───────────────────────────────────────────────────────┼────────────┼───────────────────┤
+│ policies/verify-agent-attestations.yaml               │ kubernetes │         0         │
+├───────────────────────────────────────────────────────┼────────────┼───────────────────┤
+│ policies/verify-agent-signature.yaml                  │ kubernetes │         0         │
+├───────────────────────────────────────────────────────┼────────────┼───────────────────┤
+│ tests/kyverno-test.yaml                               │ kubernetes │         0         │
+├───────────────────────────────────────────────────────┼────────────┼───────────────────┤
+│ tests/quarantine-update/kyverno-test.yaml             │ kubernetes │         0         │
+├───────────────────────────────────────────────────────┼────────────┼───────────────────┤
+│ tests/quarantine-update/userinfo.yaml                 │ kubernetes │         0         │
+├───────────────────────────────────────────────────────┼────────────┼───────────────────┤
+│ tests/quarantine-update/values.yaml                   │ kubernetes │         0         │
+├───────────────────────────────────────────────────────┼────────────┼───────────────────┤
+│ tests/resources/deployment-valid-digest.yaml          │ kubernetes │         0         │
+├───────────────────────────────────────────────────────┼────────────┼───────────────────┤
+│ tests/resources/namespaces.yaml                       │ kubernetes │         0         │
+├───────────────────────────────────────────────────────┼────────────┼───────────────────┤
+│ tests/resources/pod-bad-dockerhub-shorthand.yaml      │ kubernetes │         0         │
+├───────────────────────────────────────────────────────┼────────────┼───────────────────┤
+│ tests/resources/pod-bad-dockerhub-suffix-bypass.yaml  │ kubernetes │         0         │
+├───────────────────────────────────────────────────────┼────────────┼───────────────────┤
+│ tests/resources/pod-bad-dockerhub-tag-and-digest.yaml │ kubernetes │         0         │
+├───────────────────────────────────────────────────────┼────────────┼───────────────────┤
+│ tests/resources/pod-bad-ephemeralcontainer-tag.yaml   │ kubernetes │         0         │
+├───────────────────────────────────────────────────────┼────────────┼───────────────────┤
+│ tests/resources/pod-bad-floating-tag.yaml             │ kubernetes │         0         │
+├───────────────────────────────────────────────────────┼────────────┼───────────────────┤
+│ tests/resources/pod-bad-hardening.yaml                │ kubernetes │         0         │
+├───────────────────────────────────────────────────────┼────────────┼───────────────────┤
+│ tests/resources/pod-bad-image-volume.yaml             │ kubernetes │         0         │
+├───────────────────────────────────────────────────────┼────────────┼───────────────────┤
+│ tests/resources/pod-bad-initcontainer-tag.yaml        │ kubernetes │         0         │
+├───────────────────────────────────────────────────────┼────────────┼───────────────────┤
+│ tests/resources/pod-bad-latest.yaml                   │ kubernetes │         0         │
+├───────────────────────────────────────────────────────┼────────────┼───────────────────┤
+│ tests/resources/pod-bad-registry-1-docker-io.yaml     │ kubernetes │         0         │
+├───────────────────────────────────────────────────────┼────────────┼───────────────────┤
+│ tests/resources/pod-bad-registry.yaml                 │ kubernetes │         0         │
+├───────────────────────────────────────────────────────┼────────────┼───────────────────┤
+│ tests/resources/pod-bad-spiffe-helper-prefix.yaml     │ kubernetes │         0         │
+├───────────────────────────────────────────────────────┼────────────┼───────────────────┤
+│ tests/resources/pod-bad-spire-prefix.yaml             │ kubernetes │         0         │
+├───────────────────────────────────────────────────────┼────────────┼───────────────────┤
+│ tests/resources/pod-quarantine-retained.yaml          │ kubernetes │         0         │
+├───────────────────────────────────────────────────────┼────────────┼───────────────────┤
+│ tests/resources/pod-valid-digest.yaml                 │ kubernetes │         0         │
+├───────────────────────────────────────────────────────┼────────────┼───────────────────┤
+│ tests/resources/pod-valid-index-docker-io.yaml        │ kubernetes │         0         │
+├───────────────────────────────────────────────────────┼────────────┼───────────────────┤
+│ tests/resources/pod-valid-spiffe-helper.yaml          │ kubernetes │         0         │
+├───────────────────────────────────────────────────────┼────────────┼───────────────────┤
+│ tests/resources/sandbox-quarantine-old.yaml           │ kubernetes │         0         │
+├───────────────────────────────────────────────────────┼────────────┼───────────────────┤
+│ tests/resources/sandbox-quarantine-removed.yaml       │ kubernetes │         0         │
+├───────────────────────────────────────────────────────┼────────────┼───────────────────┤
+│ tests/resources/sandbox-valid.yaml                    │ kubernetes │         0         │
+├───────────────────────────────────────────────────────┼────────────┼───────────────────┤
+│ tests/resources/sandboxclaim-bad-env.yaml             │ kubernetes │         0         │
+├───────────────────────────────────────────────────────┼────────────┼───────────────────┤
+│ tests/resources/sandboxclaim-bad-vct.yaml             │ kubernetes │         0         │
+├───────────────────────────────────────────────────────┼────────────┼───────────────────┤
+│ tests/resources/sandboxclaim-valid.yaml               │ kubernetes │         0         │
+├───────────────────────────────────────────────────────┼────────────┼───────────────────┤
+│ tests/resources/sandboxtemplate-bad-hardening.yaml    │ kubernetes │         0         │
+├───────────────────────────────────────────────────────┼────────────┼───────────────────┤
+│ tests/resources/sandboxtemplate-bad-tag.yaml          │ kubernetes │         0         │
+├───────────────────────────────────────────────────────┼────────────┼───────────────────┤
+│ tests/resources/sandboxtemplate-valid.yaml            │ kubernetes │         0         │
+└───────────────────────────────────────────────────────┴────────────┴───────────────────┘
+Legend:
+- '-': Not scanned
+- '0': Clean (no security findings detected)
+
+STATUS: PASS (trivy-config:platform/kyverno)
+
+=== [kyverno-test] ===
++ kyverno test platform/kyverno
+Loading test validating-policies-offline ( platform/kyverno/tests/kyverno-test.yaml ) ...
+  Loading values/variables ...
+  Loading policies ...
+  Loading resources ...
+  Loading exceptions ...
+  Applying 2 policies to 24 resources with 0 exceptions ...
+  Checking results ...
+
+│──────────│─────────────────────────────│────────────│──────────────────────────────────────────────────────────────────────────────────────────────────│────────│──────────│
+│ ID (27)  │ POLICY                      │ RULE       │ RESOURCE                                                                                         │ RESULT │ REASON   │
+│──────────│─────────────────────────────│────────────│──────────────────────────────────────────────────────────────────────────────────────────────────│────────│──────────│
+│ 1        │ require-digest-and-registry │ validation │ v1/Pod/agent-sandboxes/pod-valid-digest                                                          │ Pass   │ Ok       │
+│ 2        │ require-digest-and-registry │ validation │ apps/v1/Deployment/app-workloads/deployment-valid-digest                                         │ Pass   │ Ok       │
+│ 3        │ require-digest-and-registry │ validation │ extensions.agents.x-k8s.io/v1beta1/SandboxTemplate/agent-sandboxes/sandboxtemplate-valid         │ Pass   │ Ok       │
+│ 4        │ require-digest-and-registry │            │ agents.x-k8s.io/v1beta1/Sandbox/agent-sandboxes/sandbox-valid                                    │ Pass   │ Excluded │
+│ 5        │ require-digest-and-registry │ validation │ v1/Pod/app-workloads/pod-valid-spiffe-helper                                                     │ Pass   │ Ok       │
+│ 6        │ require-digest-and-registry │ validation │ v1/Pod/agent-sandboxes/pod-valid-index-docker-io                                                 │ Pass   │ Ok       │
+│ 7        │ require-digest-and-registry │ validation │ v1/Pod/app-workloads/pod-bad-latest                                                              │ Pass   │ Ok       │
+│ 8        │ require-digest-and-registry │ validation │ v1/Pod/app-workloads/pod-bad-floating-tag                                                        │ Pass   │ Ok       │
+│ 9        │ require-digest-and-registry │ validation │ v1/Pod/app-workloads/pod-bad-registry                                                            │ Pass   │ Ok       │
+│ 10       │ require-digest-and-registry │ validation │ v1/Pod/app-workloads/pod-bad-initcontainer-tag                                                   │ Pass   │ Ok       │
+│ 11       │ require-digest-and-registry │ validation │ v1/Pod/app-workloads/pod-bad-ephemeralcontainer-tag                                              │ Pass   │ Ok       │
+│ 12       │ require-digest-and-registry │ validation │ extensions.agents.x-k8s.io/v1beta1/SandboxTemplate/agent-sandboxes/sandboxtemplate-bad-tag       │ Pass   │ Ok       │
+│ 13       │ require-digest-and-registry │ validation │ v1/Pod/app-workloads/pod-bad-image-volume                                                        │ Pass   │ Ok       │
+│ 14       │ require-digest-and-registry │ validation │ v1/Pod/app-workloads/pod-bad-spiffe-helper-prefix                                                │ Pass   │ Ok       │
+│ 15       │ require-digest-and-registry │ validation │ v1/Pod/app-workloads/pod-bad-dockerhub-suffix-bypass                                             │ Pass   │ Ok       │
+│ 16       │ require-digest-and-registry │ validation │ v1/Pod/app-workloads/pod-bad-dockerhub-shorthand                                                 │ Pass   │ Ok       │
+│ 17       │ require-digest-and-registry │ validation │ v1/Pod/app-workloads/pod-bad-registry-1-docker-io                                                │ Pass   │ Ok       │
+│ 18       │ require-digest-and-registry │ validation │ v1/Pod/app-workloads/pod-bad-dockerhub-tag-and-digest                                            │ Pass   │ Ok       │
+│ 19       │ require-digest-and-registry │ validation │ v1/Pod/app-workloads/pod-bad-spire-prefix                                                        │ Pass   │ Ok       │
+│ 20       │ enforce-sandbox-hardening   │ validation │ v1/Pod/agent-sandboxes/pod-valid-digest                                                          │ Pass   │ Ok       │
+│ 21       │ enforce-sandbox-hardening   │ validation │ extensions.agents.x-k8s.io/v1beta1/SandboxTemplate/agent-sandboxes/sandboxtemplate-valid         │ Pass   │ Ok       │
+│ 22       │ enforce-sandbox-hardening   │            │ agents.x-k8s.io/v1beta1/Sandbox/agent-sandboxes/sandbox-valid                                    │ Pass   │ Excluded │
+│ 23       │ enforce-sandbox-hardening   │ validation │ extensions.agents.x-k8s.io/v1beta1/SandboxClaim/agent-sandboxes/sandboxclaim-valid               │ Pass   │ Ok       │
+│ 24       │ enforce-sandbox-hardening   │ validation │ v1/Pod/agent-sandboxes/pod-bad-hardening                                                         │ Pass   │ Ok       │
+│ 25       │ enforce-sandbox-hardening   │ validation │ extensions.agents.x-k8s.io/v1beta1/SandboxTemplate/agent-sandboxes/sandboxtemplate-bad-hardening │ Pass   │ Ok       │
+│ 26       │ enforce-sandbox-hardening   │ validation │ extensions.agents.x-k8s.io/v1beta1/SandboxClaim/agent-sandboxes/sandboxclaim-bad-env             │ Pass   │ Ok       │
+│ 27       │ enforce-sandbox-hardening   │ validation │ extensions.agents.x-k8s.io/v1beta1/SandboxClaim/agent-sandboxes/sandboxclaim-bad-vct             │ Pass   │ Ok       │
+│──────────│─────────────────────────────│────────────│──────────────────────────────────────────────────────────────────────────────────────────────────│────────│──────────│
+
+Loading test quarantine-label-update-guard ( platform/kyverno/tests/quarantine-update/kyverno-test.yaml ) ...
+  Loading values/variables ...
+  Loading user infos ...
+  Loading policies ...
+  Loading resources ...
+  Loading exceptions ...
+  Applying 1 policy to 1 resource with 0 exceptions ...
+  Checking results ...
+
+│────│───────────────────────────│────────────│────────────────────────────────────────│────────│────────│
+│ ID │ POLICY                    │ RULE       │ RESOURCE                               │ RESULT │ REASON │
+│────│───────────────────────────│────────────│────────────────────────────────────────│────────│────────│
+│ 1  │ enforce-sandbox-hardening │ validation │ v1/Pod/agent-sandboxes/pod-quarantined │ Pass   │ Ok     │
+│────│───────────────────────────│────────────│────────────────────────────────────────│────────│────────│
+
+
+Test Summary: 28 tests passed and 0 tests failed
+
+STATUS: PASS (kyverno-test)
+
+=== [negative-invariants] ===
++ check_negative_invariants
+Clean: zero forbidden slsa-framework/slsa-github-generator or :latest usages (excluding enforcement rules themselves).
+STATUS: PASS (negative-invariants)
+
+=== [dockerhub-registry-refs] ===
++ check_dockerhub_registry_refs
+Clean: Docker Hub registry refs (docker.io/nithingowdahm87/zero-trust-agent and index.docker.io/nithingowdahm87/zero-trust-agent) enforced consistently.
+STATUS: PASS (dockerhub-registry-refs)
+
+=== [action-sha-pinning] ===
++ check_action_sha_pinning
+Clean: every uses: entry is pinned to a 40-char commit SHA with inline version comment.
+STATUS: PASS (action-sha-pinning)
+
+=== [go-test-race] ===
+STATUS: SKIPPED (go not installed locally; executed in CI)
+
+=== [gitleaks] ===
+STATUS: SKIPPED (gitleaks not installed locally; executed in CI)
+
+=== [semgrep] ===
+STATUS: SKIPPED (semgrep not installed locally; executed in CI)
+
+=== [trivy-image] ===
++ trivy image --exit-code 1 --severity HIGH,CRITICAL --ignore-unfixed docker.io/nithingowdahm87/zero-trust-agent@sha256:72916ff40241110a6ac8cf71482592d39dd88774518f35cd1fc919454f4f6098
+2026-12-19T17:57:02Z	INFO	[vuln] Vulnerability scanning is enabled
+2026-12-19T17:57:02Z	INFO	[secret] Secret scanning is enabled
+2026-12-19T17:57:02Z	INFO	[secret] If your scanning is slow, please try '--scanners vuln' to disable secret scanning
+2026-12-19T17:57:02Z	INFO	[secret] Please see https://trivy.dev/docs/v0.77/guide/scanner/secret#recommendation for faster secret detection
+2026-12-19T17:57:02Z	INFO	Detected OS	family="debian" version="13.8"
+2026-12-19T17:57:02Z	INFO	[debian] Detecting vulnerabilities...	os_version="13" pkg_num=6
+2026-12-19T17:57:02Z	INFO	Number of language-specific files	num=1
+2026-12-19T17:57:02Z	INFO	[gobinary] Detecting vulnerabilities...
+
+Report Summary
+
+┌──────────────────────────────────────────────────────────────────────────────────┬──────────┬─────────────────┬─────────┐
+│                                      Target                                      │   Type   │ Vulnerabilities │ Secrets │
+├──────────────────────────────────────────────────────────────────────────────────┼──────────┼─────────────────┼─────────┤
+│ docker.io/nithingowdahm87/zero-trust-agent@sha256:72916ff40241110a6ac8cf7148259- │  debian  │        0        │    -    │
+│ 2d39dd88774518f35cd1fc919454f4f6098 (debian 13.8)                                │          │                 │         │
+├──────────────────────────────────────────────────────────────────────────────────┼──────────┼─────────────────┼─────────┤
+│ agent                                                                            │ gobinary │        0        │    -    │
+└──────────────────────────────────────────────────────────────────────────────────┴──────────┴─────────────────┴─────────┘
+Legend:
+- '-': Not scanned
+- '0': Clean (no security findings detected)
+
+STATUS: PASS (trivy-image)
+
+=== [syft-sbom-spdx] ===
++ syft docker.io/nithingowdahm87/zero-trust-agent@sha256:72916ff40241110a6ac8cf71482592d39dd88774518f35cd1fc919454f4f6098 -o spdx-json=evidence/supply-chain/sbom.spdx.json
+STATUS: PASS (syft-sbom-spdx)
+
+=== [cosign-verify] ===
++ cosign verify --certificate-identity https://github.com/nithingowdahm87/zero-trust-supply-chain-agent-platform/.github/workflows/build-sign-attest.yml@refs/heads/main --certificate-oidc-issuer https://token.actions.githubusercontent.com docker.io/nithingowdahm87/zero-trust-agent@sha256:72916ff40241110a6ac8cf71482592d39dd88774518f35cd1fc919454f4f6098
+
+Verification for index.docker.io/nithingowdahm87/zero-trust-agent@sha256:72916ff40241110a6ac8cf71482592d39dd88774518f35cd1fc919454f4f6098 --
+The following checks were performed on each of these signatures:
+  - The cosign claims were validated
+  - Existence of the claims in the transparency log was verified offline
+  - The code-signing certificate was verified using trusted certificate authority certificates
+
+[{"critical":{"identity":{"docker-reference":"index.docker.io/nithingowdahm87/zero-trust-agent@sha256:72916ff40241110a6ac8cf71482592d39dd88774518f35cd1fc919454f4f6098"},"image":{"docker-manifest-digest":"sha256:72916ff40241110a6ac8cf71482592d39dd88774518f35cd1fc919454f4f6098"},"type":"https://sigstore.dev/cosign/sign/v1"},"optional":{}}]
+STATUS: PASS (cosign-verify)
+
+=== [gh-attestation-verify] ===
++ gh attestation verify oci://docker.io/nithingowdahm87/zero-trust-agent@sha256:72916ff40241110a6ac8cf71482592d39dd88774518f35cd1fc919454f4f6098 --repo nithingowdahm87/zero-trust-supply-chain-agent-platform --signer-workflow nithingowdahm87/zero-trust-supply-chain-agent-platform/.github/workflows/build-sign-attest.yml --source-ref refs/heads/main
+STATUS: PASS (gh-attestation-verify)
+
+========================================
+RESULT: ALL EXECUTED GATES PASSED
+EXIT_CODE: 0
+
+=== SUMMARY ===
+gh_attestation_slsa_exit=0
+gh_attestation_sbom_exit=0
+cosign_verify_exit=0
+verify_supply_chain_online_exit=0
+
+=== [BONUS] gh attestation verify --format json metadata summary ===
+SLSA provenance predicate:
+[
+  {
+    "predicateType": "https://slsa.dev/provenance/v1",
+    "subject": "docker.io/nithingowdahm87/zero-trust-agent",
+    "digest": {
+      "sha256": "72916ff40241110a6ac8cf71482592d39dd88774518f35cd1fc919454f4f6098"
+    },
+    "san": "https://github.com/nithingowdahm87/zero-trust-supply-chain-agent-platform/.github/workflows/build-sign-attest.yml@refs/heads/main",
+    "issuer": "https://token.actions.githubusercontent.com",
+    "sourceRef": "refs/heads/main"
+  }
+]
+SPDX SBOM predicate:
+[
+  {
+    "predicateType": "https://spdx.dev/Document/v2.3",
+    "subject": "docker.io/nithingowdahm87/zero-trust-agent",
+    "digest": {
+      "sha256": "72916ff40241110a6ac8cf71482592d39dd88774518f35cd1fc919454f4f6098"
+    },
+    "san": "https://github.com/nithingowdahm87/zero-trust-supply-chain-agent-platform/.github/workflows/build-sign-attest.yml@refs/heads/main",
+    "issuer": "https://token.actions.githubusercontent.com",
+    "sourceRef": "refs/heads/main"
+  }
+]

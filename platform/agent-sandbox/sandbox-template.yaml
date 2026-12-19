@@ -39,10 +39,9 @@ spec:
           type: RuntimeDefault
       containers:
         - name: agent
-          # PLACEHOLDER DIGEST: update via a reviewed digest-pinning PR after
-          # `.github/workflows/promote-digest.yml` verifies the signed image digest
-          # pushed to Docker Hub. Never use floating or mutable tags.
-          image: docker.io/nithingowdahm87/zero-trust-agent@sha256:0000000000000000000000000000000000000000000000000000000000000000
+          # Verified digest from Build, Scan, Sign & Attest run 50519842385
+          # (commit b052a7c7480f5d26ddd44afff4f8b031090ea227). Never use floating or mutable tags.
+          image: docker.io/nithingowdahm87/zero-trust-agent@sha256:72916ff40241110a6ac8cf71482592d39dd88774518f35cd1fc919454f4f6098
           imagePullPolicy: IfNotPresent
           ports:
             - name: https-mtls

@@ -1,12 +1,12 @@
 # Track 3 (Sandbox Platform) Offline Verification
-Timestamp: 2026-12-19T17:07:52Z
+Timestamp: 2026-12-19T17:57:46Z
 Repo root: /home/nithi/zero-trust-supply-chain-agent-platform
 
 
 === [trivy-platform-agent-sandbox] trivy config --severity HIGH,CRITICAL --exit-code 1 platform/agent-sandbox ===
-2026-12-19T17:07:52Z	INFO	[misconfig] Misconfiguration scanning is enabled
-2026-12-19T17:07:55Z	INFO	[checks-client] Using existing checks from cache	path="/home/nithi/.cache/trivy/policy/content"
-2026-12-19T17:07:56Z	INFO	Detected config files	num=6
+2026-12-19T17:57:46Z	INFO	[misconfig] Misconfiguration scanning is enabled
+2026-12-19T17:57:46Z	INFO	[checks-client] Using existing checks from cache	path="/home/nithi/.cache/trivy/policy/content"
+2026-12-19T17:57:47Z	INFO	Detected config files	num=6
 
 Report Summary
 
@@ -32,9 +32,9 @@ Legend:
 --> PASS (exit 0)
 
 === [trivy-platform-cilium] trivy config --severity HIGH,CRITICAL --exit-code 1 platform/cilium ===
-2026-12-19T17:07:56Z	INFO	[misconfig] Misconfiguration scanning is enabled
-2026-12-19T17:07:56Z	INFO	[checks-client] Using existing checks from cache	path="/home/nithi/.cache/trivy/policy/content"
-2026-12-19T17:07:57Z	INFO	Detected config files	num=4
+2026-12-19T17:57:47Z	INFO	[misconfig] Misconfiguration scanning is enabled
+2026-12-19T17:57:47Z	INFO	[checks-client] Using existing checks from cache	path="/home/nithi/.cache/trivy/policy/content"
+2026-12-19T17:57:48Z	INFO	Detected config files	num=4
 
 Report Summary
 
@@ -56,10 +56,10 @@ Legend:
 --> PASS (exit 0)
 
 === [trivy-platform-local-kind] trivy config --severity HIGH,CRITICAL --exit-code 1 platform/local-kind ===
-2026-12-19T17:07:57Z	INFO	[misconfig] Misconfiguration scanning is enabled
-2026-12-19T17:07:57Z	INFO	[checks-client] Using existing checks from cache	path="/home/nithi/.cache/trivy/policy/content"
-2026-12-19T17:07:58Z	INFO	Detected config files	num=0
-2026-12-19T17:07:58Z	WARN	[report] Supported files for scanner(s) not found.	scanners=[misconfig]
+2026-12-19T17:57:48Z	INFO	[misconfig] Misconfiguration scanning is enabled
+2026-12-19T17:57:48Z	INFO	[checks-client] Using existing checks from cache	path="/home/nithi/.cache/trivy/policy/content"
+2026-12-19T17:57:49Z	INFO	Detected config files	num=0
+2026-12-19T17:57:49Z	WARN	[report] Supported files for scanner(s) not found.	scanners=[misconfig]
 
 Report Summary
 
@@ -81,7 +81,23 @@ Legend:
 --> PASS (exit 0)
 
 === [kubectl-dry-run] kubectl apply --dry-run=client --validate=false ===
-SKIPPED (no reachable Kubernetes API server for kubectl API discovery; offline kustomize render PASS)
+
+=== [kubectl-agent-sandbox] kubectl apply --dry-run=client --validate=false -k platform/agent-sandbox ===
+namespace/agent-sandboxes created (dry run)
+resourcequota/agent-sandboxes-quota created (dry run)
+limitrange/agent-sandboxes-limits created (dry run)
+sandboxclaim.extensions.agents.x-k8s.io/ai-agent-session-example created (dry run)
+sandboxtemplate.extensions.agents.x-k8s.io/ai-agent-sandbox-template created (dry run)
+sandboxwarmpool.extensions.agents.x-k8s.io/ai-agent-warm-pool created (dry run)
+runtimeclass.node.k8s.io/gvisor created (dry run)
+--> PASS (exit 0)
+
+=== [kubectl-cilium] kubectl apply --dry-run=client --validate=false -k platform/cilium ===
+ciliumnetworkpolicy.cilium.io/agent-egress-allowlist created (dry run)
+ciliumnetworkpolicy.cilium.io/default-deny-all created (dry run)
+ciliumnetworkpolicy.cilium.io/orchestrator-mtls-contract created (dry run)
+ciliumnetworkpolicy.cilium.io/quarantine-network-policy created (dry run)
+--> PASS (exit 0)
 
 === [helm-cilium] helm template oci://quay.io/cilium/charts/cilium --version 1.20.5 ===
 --> PASS (exit 0; confirmed enable-l7-proxy, kube-proxy-replacement, ipam=kubernetes, tofqdns-dns-reject-response-code=refused)
@@ -104,12 +120,12 @@ SKIPPED (no reachable Kubernetes API server for kubectl API discovery; offline k
 | `trivy-platform-local-kind` | `trivy config --severity HIGH,CRITICAL --exit-code 1 platform/local-kind` | `0` | **PASS** | Passed cleanly |
 | `kustomize-agent-sandbox` | `kubectl kustomize platform/agent-sandbox >/dev/null` | `0` | **PASS** | Passed cleanly |
 | `kustomize-cilium` | `kubectl kustomize platform/cilium >/dev/null` | `0` | **PASS** | Passed cleanly |
-| `kubectl-agent-sandbox` | `kubectl apply --dry-run=client --validate=false -k platform/agent-sandbox` | `N/A` | **SKIPPED** | No reachable K8s API server; offline kubectl kustomize passed |
-| `kubectl-cilium` | `kubectl apply --dry-run=client --validate=false -k platform/cilium` | `N/A` | **SKIPPED** | No reachable K8s API server; offline kubectl kustomize passed |
+| `kubectl-agent-sandbox` | `kubectl apply --dry-run=client --validate=false -k platform/agent-sandbox` | `0` | **PASS** | Passed cleanly |
+| `kubectl-cilium` | `kubectl apply --dry-run=client --validate=false -k platform/cilium` | `0` | **PASS** | Passed cleanly |
 | `helm-cilium` | `helm template cilium oci://quay.io/cilium/charts/cilium --version 1.20.5 -n kube-system -f platform/local-kind/cilium-kind-values.yaml` | `0` | **PASS** | Confirmed l7Proxy, kubeProxyReplacement, ipam=kubernetes, refused |
 | `grep-guardrails` | `! grep -rnE --exclude='*.md' ':latest\b|aws_iam_access_key|hostPath|privileged: true|allowPrivilegeEscalation: true' platform/agent-sandbox platform/cilium platform/local-kind` | `0` | **PASS** | Passed cleanly |
 | `grep-cilium-fqdn` | `! grep -rnE 'matchPattern:[[:space:]]*"\*"' platform/cilium` | `0` | **PASS** | Passed cleanly |
 | `grep-cilium-quarantine` | `grep -q 'egressDeny:' platform/cilium/quarantine-network-policy.yaml && grep -q 'ingressDeny:' platform/cilium/quarantine-network-policy.yaml` | `0` | **PASS** | Passed cleanly |
 
 Total failures: 0
-Total skipped: 2
+Total skipped: 0
