@@ -9,8 +9,10 @@ metadata:
     policies.kyverno.io/minversion: 1.20.0
     policies.kyverno.io/description: >-
       Rejects :latest tags, non-digest image references, and any image outside
-      the approved registry allowlist across built-in workload controllers,
-      ephemeral containers, and agent-sandbox v1beta1 CRDs.
+      the namespace-scoped approved registry allowlist across built-in workload
+      controllers, ephemeral containers, and agent-sandbox v1beta1 CRDs.
+      Utility/daemon images (falco, falcosidekick, csi-node-driver-registrar,
+      SPIRE control-plane) are strictly confined to their system namespaces.
 spec:
   validationActions:
     - Deny
@@ -46,20 +48,34 @@ spec:
         operations: ["CREATE", "UPDATE"]
         resources: ["sandboxtemplates"]
   variables:
+    - name: targetNamespace
+      expression: >-
+        request.?namespace.orValue("") != ""
+          ? request.namespace
+          : object.metadata.?namespace.orValue("")
     - name: approvedPrefixes
       expression: >-
-        [
-          "docker.io/nithingowdahm87/zero-trust-agent@",
-          "index.docker.io/nithingowdahm87/zero-trust-agent@",
-          "ghcr.io/spiffe/spiffe-helper@",
-          "ghcr.io/spiffe/spire-server@",
-          "ghcr.io/spiffe/spire-agent@",
-          "ghcr.io/spiffe/spire-controller-manager@",
-          "ghcr.io/spiffe/spiffe-csi-driver@",
-          "registry.k8s.io/sig-storage/csi-node-driver-registrar@",
-          "docker.io/falcosecurity/falco@",
-          "docker.io/falcosecurity/falcosidekick@"
-        ]
+        variables.targetNamespace == "falco-system"
+          ? [
+              "docker.io/falcosecurity/falco@",
+              "index.docker.io/falcosecurity/falco@",
+              "docker.io/falcosecurity/falcosidekick@",
+              "index.docker.io/falcosecurity/falcosidekick@"
+            ]
+          : (variables.targetNamespace == "spire-system"
+              ? [
+                  "ghcr.io/spiffe/spire-server@",
+                  "ghcr.io/spiffe/spire-agent@",
+                  "ghcr.io/spiffe/spire-controller-manager@",
+                  "ghcr.io/spiffe/spiffe-csi-driver@",
+                  "ghcr.io/spiffe/spiffe-helper@",
+                  "registry.k8s.io/sig-storage/csi-node-driver-registrar@"
+                ]
+              : [
+                  "docker.io/nithingowdahm87/zero-trust-agent@",
+                  "index.docker.io/nithingowdahm87/zero-trust-agent@",
+                  "ghcr.io/spiffe/spiffe-helper@"
+                ])
     - name: podSpec
       expression: >-
         object.kind == "Pod"

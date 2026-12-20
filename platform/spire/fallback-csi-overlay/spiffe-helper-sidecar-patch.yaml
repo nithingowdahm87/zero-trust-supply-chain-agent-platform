@@ -33,6 +33,10 @@ data:
     daemon_mode = true
     health_checks {
       listener_enabled = true
+      # spiffe-helper v0.12.1 exposes bind_port only (no bind_address field).
+      # Port 8091 avoids colliding with the agent probe port (8081); cross-pod
+      # and external ingress to 8091 are blocked by Cilium default-deny-all
+      # (only host kubelet probes to TCP/8081 are permitted).
       bind_port = 8091
     }
 ---

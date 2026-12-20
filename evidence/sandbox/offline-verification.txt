@@ -1,12 +1,12 @@
 # Track 3 (Sandbox Platform) Offline Verification
-Timestamp: 2026-12-19T17:57:46Z
+Timestamp: 2026-12-20T18:56:40Z
 Repo root: /home/nithi/zero-trust-supply-chain-agent-platform
 
 
 === [trivy-platform-agent-sandbox] trivy config --severity HIGH,CRITICAL --exit-code 1 platform/agent-sandbox ===
-2026-12-19T17:57:46Z	INFO	[misconfig] Misconfiguration scanning is enabled
-2026-12-19T17:57:46Z	INFO	[checks-client] Using existing checks from cache	path="/home/nithi/.cache/trivy/policy/content"
-2026-12-19T17:57:47Z	INFO	Detected config files	num=6
+2026-12-20T18:56:40Z	INFO	[misconfig] Misconfiguration scanning is enabled
+2026-12-20T18:56:40Z	INFO	[checks-client] Using existing checks from cache	path="/home/nithi/.cache/trivy/policy/content"
+2026-12-20T18:56:41Z	INFO	Detected config files	num=6
 
 Report Summary
 
@@ -32,9 +32,9 @@ Legend:
 --> PASS (exit 0)
 
 === [trivy-platform-cilium] trivy config --severity HIGH,CRITICAL --exit-code 1 platform/cilium ===
-2026-12-19T17:57:47Z	INFO	[misconfig] Misconfiguration scanning is enabled
-2026-12-19T17:57:47Z	INFO	[checks-client] Using existing checks from cache	path="/home/nithi/.cache/trivy/policy/content"
-2026-12-19T17:57:48Z	INFO	Detected config files	num=4
+2026-12-20T18:56:41Z	INFO	[misconfig] Misconfiguration scanning is enabled
+2026-12-20T18:56:41Z	INFO	[checks-client] Using existing checks from cache	path="/home/nithi/.cache/trivy/policy/content"
+2026-12-20T18:56:42Z	INFO	Detected config files	num=4
 
 Report Summary
 
@@ -56,10 +56,10 @@ Legend:
 --> PASS (exit 0)
 
 === [trivy-platform-local-kind] trivy config --severity HIGH,CRITICAL --exit-code 1 platform/local-kind ===
-2026-12-19T17:57:48Z	INFO	[misconfig] Misconfiguration scanning is enabled
-2026-12-19T17:57:48Z	INFO	[checks-client] Using existing checks from cache	path="/home/nithi/.cache/trivy/policy/content"
-2026-12-19T17:57:49Z	INFO	Detected config files	num=0
-2026-12-19T17:57:49Z	WARN	[report] Supported files for scanner(s) not found.	scanners=[misconfig]
+2026-12-20T18:56:42Z	INFO	[misconfig] Misconfiguration scanning is enabled
+2026-12-20T18:56:42Z	INFO	[checks-client] Using existing checks from cache	path="/home/nithi/.cache/trivy/policy/content"
+2026-12-20T18:56:43Z	INFO	Detected config files	num=0
+2026-12-20T18:56:43Z	WARN	[report] Supported files for scanner(s) not found.	scanners=[misconfig]
 
 Report Summary
 
@@ -83,20 +83,20 @@ Legend:
 === [kubectl-dry-run] kubectl apply --dry-run=client --validate=false ===
 
 === [kubectl-agent-sandbox] kubectl apply --dry-run=client --validate=false -k platform/agent-sandbox ===
-namespace/agent-sandboxes created (dry run)
-resourcequota/agent-sandboxes-quota created (dry run)
-limitrange/agent-sandboxes-limits created (dry run)
+namespace/agent-sandboxes configured (dry run)
+resourcequota/agent-sandboxes-quota configured (dry run)
+limitrange/agent-sandboxes-limits configured (dry run)
 sandboxclaim.extensions.agents.x-k8s.io/ai-agent-session-example created (dry run)
-sandboxtemplate.extensions.agents.x-k8s.io/ai-agent-sandbox-template created (dry run)
-sandboxwarmpool.extensions.agents.x-k8s.io/ai-agent-warm-pool created (dry run)
-runtimeclass.node.k8s.io/gvisor created (dry run)
+sandboxtemplate.extensions.agents.x-k8s.io/ai-agent-sandbox-template configured (dry run)
+sandboxwarmpool.extensions.agents.x-k8s.io/ai-agent-warm-pool configured (dry run)
+runtimeclass.node.k8s.io/gvisor configured (dry run)
 --> PASS (exit 0)
 
 === [kubectl-cilium] kubectl apply --dry-run=client --validate=false -k platform/cilium ===
-ciliumnetworkpolicy.cilium.io/agent-egress-allowlist created (dry run)
-ciliumnetworkpolicy.cilium.io/default-deny-all created (dry run)
-ciliumnetworkpolicy.cilium.io/orchestrator-mtls-contract created (dry run)
-ciliumnetworkpolicy.cilium.io/quarantine-network-policy created (dry run)
+ciliumnetworkpolicy.cilium.io/agent-egress-allowlist configured (dry run)
+ciliumnetworkpolicy.cilium.io/default-deny-all configured (dry run)
+ciliumnetworkpolicy.cilium.io/orchestrator-mtls-contract configured (dry run)
+ciliumnetworkpolicy.cilium.io/quarantine-network-policy configured (dry run)
 --> PASS (exit 0)
 
 === [helm-cilium] helm template oci://quay.io/cilium/charts/cilium --version 1.20.5 ===

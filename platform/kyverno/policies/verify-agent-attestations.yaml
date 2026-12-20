@@ -120,5 +120,5 @@ spec:
         variables.allImages.map(image,
           verifyAttestationSignatures(image, attestations.spdxSbom, [attestors.githubActions]) > 0
             ? extractPayload(image, attestations.spdxSbom).predicate.?spdxVersion.orValue("")
-            : "").all(ver, ver.startsWith("SPDX-"))
-      message: "Image must have a signed SPDX SBOM attestation from build-sign-attest.yml@refs/heads/main."
+            : "").all(ver, ver == "SPDX-2.3")
+      message: "Image must have a signed SPDX-2.3 SBOM attestation from build-sign-attest.yml@refs/heads/main."

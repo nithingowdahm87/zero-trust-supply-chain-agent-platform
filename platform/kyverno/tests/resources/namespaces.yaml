@@ -13,3 +13,17 @@ metadata:
   name: app-workloads
   labels:
     kubernetes.io/metadata.name: app-workloads
+---
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: falco-system
+  labels:
+    kubernetes.io/metadata.name: falco-system
+---
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: spire-system
+  labels:
+    kubernetes.io/metadata.name: spire-system

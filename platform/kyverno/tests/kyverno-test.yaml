@@ -34,6 +34,12 @@ resources:
   - resources/pod-bad-registry-1-docker-io.yaml
   - resources/pod-bad-dockerhub-tag-and-digest.yaml
   - resources/pod-bad-spire-prefix.yaml
+  - resources/pod-bad-falco-in-sandbox.yaml
+  - resources/pod-valid-falco-in-falco-system.yaml
+  - resources/pod-bad-falcosidekick-in-sandbox.yaml
+  - resources/pod-bad-csi-registrar-in-sandbox.yaml
+  - resources/pod-valid-csi-registrar-in-spire-system.yaml
+  - resources/pod-bad-spire-server-in-sandbox.yaml
 values:
   namespaceSelector:
     - name: agent-sandboxes
@@ -44,6 +50,12 @@ values:
     - name: app-workloads
       labels:
         kubernetes.io/metadata.name: app-workloads
+    - name: falco-system
+      labels:
+        kubernetes.io/metadata.name: falco-system
+    - name: spire-system
+      labels:
+        kubernetes.io/metadata.name: spire-system
 results:
   # --- require-digest-and-registry (positive) ---
   - isValidatingPolicy: true
@@ -85,6 +97,18 @@ results:
     kind: Pod
     resources:
       - agent-sandboxes/pod-valid-index-docker-io
+    result: pass
+  - isValidatingPolicy: true
+    policy: require-digest-and-registry
+    kind: Pod
+    resources:
+      - falco-system/pod-valid-falco-in-falco-system
+    result: pass
+  - isValidatingPolicy: true
+    policy: require-digest-and-registry
+    kind: Pod
+    resources:
+      - spire-system/pod-valid-csi-registrar-in-spire-system
     result: pass
 
   # --- require-digest-and-registry (negative) ---
@@ -165,6 +189,30 @@ results:
     kind: Pod
     resources:
       - app-workloads/pod-bad-spire-prefix
+    result: fail
+  - isValidatingPolicy: true
+    policy: require-digest-and-registry
+    kind: Pod
+    resources:
+      - agent-sandboxes/pod-bad-falco-in-sandbox
+    result: fail
+  - isValidatingPolicy: true
+    policy: require-digest-and-registry
+    kind: Pod
+    resources:
+      - agent-sandboxes/pod-bad-falcosidekick-in-sandbox
+    result: fail
+  - isValidatingPolicy: true
+    policy: require-digest-and-registry
+    kind: Pod
+    resources:
+      - agent-sandboxes/pod-bad-csi-registrar-in-sandbox
+    result: fail
+  - isValidatingPolicy: true
+    policy: require-digest-and-registry
+    kind: Pod
+    resources:
+      - agent-sandboxes/pod-bad-spire-server-in-sandbox
     result: fail
 
   # --- enforce-sandbox-hardening (positive) ---

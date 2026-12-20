@@ -210,14 +210,24 @@
     - kill_switch_tier=revoke_and_terminate
     - mitre_credential_access
 
+- macro: runc_container_init
+  condition: >
+    evt.type in (setns, unshare)
+    and user.uid = 0
+    and proc.name in ("runc:[0:PARENT]", "runc:[1:CHILD]", "runc:[2:INIT]")
+    and proc.cmdline in ("runc:[0:PARENT] init", "runc:[1:CHILD] init", "runc:[2:INIT] init")
+
 # 6. Agent Privilege Escalation or Namespace Manipulation (T-07)
 - rule: Agent Privilege Escalation or Namespace Manipulation
   desc: >-
     Detects namespace-switching, privilege-escalation, BPF, ptrace, or kernel
     module loading attempts (setns, unshare, ptrace, bpf, init_module,
-    finit_module, nsenter) inside zero-trust workloads.
+    finit_module, nsenter) inside zero-trust workloads. Excludes verified
+    root-owned runc init transitions during container creation while still
+    catching all post-start nsenter/unshare/setns escapes (including UID 65532).
   condition: >
     in_zero_trust_workload
+    and not runc_container_init
     and (
       evt.type in (setns, unshare, ptrace, bpf, init_module, finit_module)
       or (spawned_process_evt and proc.name in (nsenter, unshare, chroot, modprobe, insmod))
